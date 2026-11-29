@@ -6,6 +6,8 @@ All notable changes to salvajocs. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-29
+
 Upgrade salvajocs on all your PCs at the same time: a PC on an older version does not follow the
 new sync rules and can make an older save the newest backup.
 
@@ -535,7 +537,8 @@ First release.
 - Custom games, Wine prefixes and cross-OS game pairs.
 - Windows installer with in-app updates, Windows zip, Linux AppImage and tarball, and crates.io.
 
-[Unreleased]: https://github.com/jmigual/salvajocs/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/jmigual/salvajocs/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/jmigual/salvajocs/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/jmigual/salvajocs/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/jmigual/salvajocs/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/jmigual/salvajocs/compare/v0.8.0...v0.9.0
