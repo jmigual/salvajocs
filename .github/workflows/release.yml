@@ -154,6 +154,8 @@ jobs:
   # published twice goes to crates.io.
   crates:
     needs: [check, release]
+    # crates.io is public: a release of a private copy of the repository stays private.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
