@@ -1,0 +1,74 @@
+use super::*;
+
+const MIB: u64 = 1024 * 1024;
+
+#[test]
+fn the_line_names_the_game_and_its_place() {
+    let mut progress = Progress {
+        total: 3,
+        ..Progress::default()
+    };
+    assert_eq!(progress.line(), "Backed up 0 of 3 games");
+    progress.doing = Some(Doing::Comparing {
+        title: "Foo".into(),
+        number: 2,
+        of: 4,
+    });
+    assert_eq!(progress.line(), "Comparing Foo, 2 of 4 games");
+    progress.doing = Some(Doing::Saving("Foo".into()));
+    assert_eq!(progress.line(), "Backing up Foo, 1 of 3 games");
+}
+
+#[test]
+fn each_waiting_game_says_what_is_done_with_it() {
+    let mut progress = Progress {
+        doing: Some(Doing::Comparing {
+            title: "Foo".into(),
+            number: 1,
+            of: 2,
+        }),
+        ..Progress::default()
+    };
+    assert_eq!(
+        progress.waiting_line("Foo"),
+        "Foo: comparing with its newest backup"
+    );
+    assert_eq!(progress.waiting_line("Bar"), "Bar: waiting");
+    progress.doing = Some(Doing::Saving("Bar".into()));
+    assert_eq!(progress.waiting_line("Foo"), "Foo: waiting");
+    assert_eq!(progress.waiting_line("Bar"), "Bar: backing up");
+}
+
+#[test]
+fn the_amount_turns_to_the_upload_once_everything_is_read() {
+    let amount = |read, total, uploading| {
+        amount(&Activity::new(
+            read * MIB,
+            total * MIB,
+            uploading * MIB,
+            Duration::ZERO,
+        ))
+    };
+    assert_eq!(amount(0, 0, 0), None);
+    assert_eq!(amount(12, 40, 8).as_deref(), Some("12.0 MiB of 40.0 MiB"));
+    assert_eq!(amount(40, 40, 32).as_deref(), Some("uploading 32.0 MiB"));
+    assert_eq!(amount(40, 40, 0).as_deref(), Some("40.0 MiB of 40.0 MiB"));
+}
+
+#[test]
+fn a_backup_that_stands_still_says_so_after_half_a_minute() {
+    let stalled = |seconds, uploading| {
+        stalled(&Activity::new(
+            0,
+            0,
+            uploading,
+            Duration::from_secs(seconds),
+        ))
+    };
+    assert_eq!(stalled(29, MIB), None);
+    assert_eq!(stalled(30, 0).as_deref(), Some("No progress for 30 s"));
+    assert_eq!(
+        stalled(150, 32 * MIB).as_deref(),
+        Some("No progress for 2 min: the repository has not confirmed an upload of 32.0 MiB")
+    );
+}

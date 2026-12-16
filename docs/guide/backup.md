@@ -318,7 +318,7 @@ wrote them, the tab says so and backs up all of that game.
 
 After a scan, the bar along the bottom of the window shows the repository, with a lock that says
 whether it is encrypted, and **Back up N games** at its right end. During a backup the bar shows
-its progress in place of the repository.
+its progress in place of the repository, and **Cancel backup** in place of the button.
 
 Click **Back up N games**. The tab saves your changed choices to the repository and reads every
 game's choices again, so a choice another machine saved since counts. It then scans again, so a
@@ -339,6 +339,18 @@ backups (see [What is stored](#what-is-stored)). It shows the result per game un
 | failed | The game could not be backed up. The reason follows. |
 
 Each line starts with the game's title and a colon, such as `Game: backed up`.
+
+While the backup runs, the heading is **This backup**, and the games that are not done are listed
+too: `waiting`, `comparing with its newest backup` or `backing up`. Every game is compared before
+the first one is saved. The amount shown while a game is saved is what was read of its files; once
+all of it is read, the line shows how much is still uploading.
+
+When nothing moves for 30 seconds, the bar says **No progress for** and the time. See
+[The backup makes no progress](troubleshooting.md#the-backup-makes-no-progress).
+
+**Cancel backup** stops the backup, even while the server does not answer. The games already backed
+up stay saved, no other game is, and no old backup is removed. A backup that is already removing
+old backups cannot be cancelled.
 
 The repository removes duplicate data, so repeated backups of a large save that changed little
 cost little space.

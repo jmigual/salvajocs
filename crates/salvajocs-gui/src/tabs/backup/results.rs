@@ -167,6 +167,12 @@ impl BackupTab {
                 format!("The backup failed: {error}"),
             );
         }
+        let warn = ui.visuals().warn_fg_color;
+        if self.cancelled {
+            let text = "The backup was cancelled. The games backed up before that are saved, and no \
+                        old backup was removed.";
+            theme::status(ui, icons::WARNING, warn, text);
+        }
         for error in &self.shared.errors {
             theme::status(ui, icons::X_CIRCLE, error_color, error);
         }
@@ -180,7 +186,6 @@ impl BackupTab {
                 ),
             );
         }
-        let warn = ui.visuals().warn_fg_color;
         for warning in self.shared.warnings.iter().chain(&self.saving.warnings) {
             theme::status(ui, icons::WARNING, warn, warning);
         }
@@ -226,11 +231,17 @@ impl BackupTab {
                 theme::status(ui, icons::X_CIRCLE, error_color, text);
             }
         }
-        if progress.done.is_empty() {
+        // The games left when the backup stopped early are not its results.
+        let running = self.running.is_some();
+        if progress.done.is_empty() && !(running && !progress.waiting.is_empty()) {
             return;
         }
         ui.add_space(16.0);
-        ui.heading("Last backup");
+        ui.heading(if running {
+            "This backup"
+        } else {
+            "Last backup"
+        });
         ui.spacing_mut().item_spacing.y = 4.0;
         for GameResult { title, outcome } in &progress.done {
             let text = outcome.line(title);
@@ -238,6 +249,11 @@ impl BackupTab {
                 Level::Good => theme::icon_label(ui, outcome.icon(), accent, text),
                 Level::Warn => theme::status(ui, outcome.icon(), warn, text),
                 Level::Error => theme::status(ui, outcome.icon(), error_color, text),
+            }
+        }
+        if running {
+            for title in &progress.waiting {
+                ui.weak(progress.waiting_line(title));
             }
         }
     }

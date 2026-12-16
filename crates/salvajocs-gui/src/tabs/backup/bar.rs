@@ -1,7 +1,9 @@
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use eframe::egui::emath::Rot2;
-use eframe::egui::{Label, Rect, RichText, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo};
+use eframe::egui::{
+    Button, Label, Rect, RichText, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo,
+};
 use salvajocs_core::config::PasswordMode;
 
 use super::unsent::has_unsent;
@@ -35,7 +37,8 @@ impl BackupTab {
 
     /// Draws the bottom bar in `bar`, the room [`status_bar::reserve`] took, with the app's
     /// `start` and `end`: then where backups go, or while a backup runs its progress, on the left,
-    /// and the backup button last on the right. Call it after the page, when [`Self::has_bar`].
+    /// and the backup button, or while one runs the button that cancels it, last on the right. Call
+    /// it after the page, when [`Self::has_bar`].
     pub(crate) fn bar_ui(
         &mut self,
         ui: &mut Ui,
@@ -54,8 +57,24 @@ impl BackupTab {
         } else {
             format!("Back up {}", count(selected, "game"))
         };
-        let button = |ui: &mut Ui| theme::primary(ui, ready, Some(icons::FLOPPY_DISK), &label);
-        let back_up = status_bar::show(
+        let running = self.running.is_some();
+        let (cancelling, cleaning) = {
+            let progress = lock(&self.progress);
+            (progress.monitor.is_cancelled(), progress.cleaning)
+        };
+        let button = |ui: &mut Ui| {
+            if running {
+                ui.add_enabled(!cancelling && !cleaning, Button::new("Cancel backup"))
+                    .on_disabled_hover_text(if cleaning {
+                        "Every game is done. Removing old backups cannot be cancelled."
+                    } else {
+                        "The backup stops as soon as it can."
+                    })
+            } else {
+                theme::primary(ui, ready, Some(icons::FLOPPY_DISK), &label)
+            }
+        };
+        let pressed = status_bar::show(
             ui,
             bar,
             |ui| {
@@ -83,20 +102,21 @@ impl BackupTab {
                 button(ui)
             },
         );
-        if back_up.clicked() {
+        if running && pressed.clicked() {
+            lock(&self.progress).monitor.cancel();
+        } else if pressed.clicked() {
             self.backup_requested = true;
             self.start_requested(ui.ctx(), state);
         }
         let progress = lock(&self.progress);
         let (checked, games) = *lock(&self.checked);
         // While the backup's scan runs, the rule shows the scan.
-        let (done, total) = if checked < games {
-            (checked, games)
+        let done = if checked < games {
+            checked as f32 / games as f32
         } else {
-            (progress.done.len(), progress.total)
+            progress.share()
         };
-        if self.running.is_some() && total > 0 {
-            let done = done as f32 / total as f32;
+        if self.running.is_some() && done > 0.0 {
             let rule = Rect::from_min_size(bar.left_top(), Vec2::new(bar.width() * done, 3.0));
             ui.painter()
                 .rect_filled(rule, 0.0, theme::palette(ui).accent);
@@ -114,18 +134,20 @@ impl BackupTab {
             autosave_mark(ui);
             let progress = lock(&self.progress);
             let (checked, games) = *lock(&self.checked);
-            if progress.sending {
+            let scanning = checked < games;
+            if progress.monitor.is_cancelled() {
+                ui.label("Cancelling the backup");
+            } else if let Some(stalled) = progress.stalled().filter(|_| !scanning) {
+                let warn = ui.visuals().warn_fg_color;
+                ui.add(Label::new(RichText::new(stalled).color(warn)).truncate());
+            } else if progress.sending {
                 ui.label("Saving the custom games and rules to the repository");
             } else if progress.cleaning {
                 ui.label("Removing old backups");
-            } else if checked < games {
+            } else if scanning {
                 ui.label(format!("Checked {checked} of {}", count(games, "game")));
             } else {
-                ui.label(format!(
-                    "Backed up {} of {}",
-                    progress.done.len(),
-                    count(progress.total, "game")
-                ));
+                ui.add(Label::new(progress.line()).truncate());
             }
         } else if let (Some(config), Some(_)) = (&state.config, &state.session) {
             let (glyph, encryption) = match config.password {

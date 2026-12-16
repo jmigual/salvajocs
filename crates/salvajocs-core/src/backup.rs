@@ -23,7 +23,7 @@ use crate::registry::wine::RegFile;
 use crate::registry::{RegistryError, RegistryExport};
 use crate::scan::{GameScan, RegistrySource};
 use crate::slug::slug;
-use crate::storage::{SnapshotInfo, Storage, StorageError};
+use crate::storage::{Monitor, SnapshotInfo, Storage, StorageError};
 use crate::sync::{self, Bases, Saves, State};
 
 /// Errors from staging or backing up one game.
@@ -65,6 +65,9 @@ pub enum BackupError {
     /// The repository failed.
     #[error("repository error")]
     Storage(#[from] StorageError),
+    /// The [`Monitor`] of the repository cancelled the backup while the game was staged.
+    #[error("the backup was cancelled")]
+    Cancelled,
 }
 
 fn io_error(path: &Path) -> impl FnOnce(io::Error) -> BackupError + '_ {
@@ -95,6 +98,17 @@ pub fn stage(
     registry: &RegistryExport,
     stage_dir: &Path,
 ) -> Result<Hashes, BackupError> {
+    stage_watched(game, registry, stage_dir, &Monitor::default())
+}
+
+/// [`stage`], reporting each chunk it copies to `monitor` and stopping once that is cancelled.
+/// What it staged by then is completed by the next run.
+fn stage_watched(
+    game: &GameScan,
+    registry: &RegistryExport,
+    stage_dir: &Path,
+    monitor: &Monitor,
+) -> Result<Hashes, BackupError> {
     fs::create_dir_all(stage_dir).map_err(io_error(stage_dir))?;
     let hashes_file = stage_dir.join(HASHES_FILE);
     let previous = staged_hashes(&hashes_file)?;
@@ -114,7 +128,7 @@ pub fn stage(
     let mut vanished = false;
     let mut copied = HashMap::new();
     for (real, dest) in &staged {
-        match sync_file(real, dest)? {
+        match sync_file(real, dest, monitor)? {
             Synced::Vanished => {
                 vanished = true;
                 keep.remove(dest.as_path());
@@ -334,7 +348,10 @@ enum Synced {
 /// Copies `real` to `dest` unless both have the same size and mtime, and gives the copy the
 /// source's mtime. Size and mtime are read before copying, so a save written during the copy
 /// differs again on the next run and is copied once more.
-fn sync_file(real: &Path, dest: &Path) -> Result<Synced, BackupError> {
+fn sync_file(real: &Path, dest: &Path, monitor: &Monitor) -> Result<Synced, BackupError> {
+    if monitor.is_cancelled() {
+        return Err(BackupError::Cancelled);
+    }
     let mut source = match File::open(real) {
         Ok(source) => source,
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Synced::Vanished),
@@ -358,7 +375,7 @@ fn sync_file(real: &Path, dest: &Path) -> Result<Synced, BackupError> {
     tmp.push(".salvajocs-tmp");
     let tmp = PathBuf::from(tmp);
     remove_if_exists(&tmp).map_err(io_error(&tmp))?;
-    let copied = copy_to(&mut source, real, &tmp, dest, modified);
+    let copied = copy_to(&mut source, real, &tmp, dest, modified, monitor);
     if copied.is_err() {
         // Best effort: the copy's own error is the one to report.
         let _ = fs::remove_file(&tmp);
@@ -370,13 +387,14 @@ fn sync_file(real: &Path, dest: &Path) -> Result<Synced, BackupError> {
 
 /// Writes `source` (opened from `real`) into the new file `tmp` and gives it mtime `modified`.
 /// Returns the SHA-256 of what it wrote, in hex. A read error names `real`, a write error
-/// `dest`.
+/// `dest`. Stops once `monitor` is cancelled.
 fn copy_to(
     source: &mut File,
     real: &Path,
     tmp: &Path,
     dest: &Path,
     modified: SystemTime,
+    monitor: &Monitor,
 ) -> Result<String, BackupError> {
     // A fresh writable file rather than `fs::copy`, which would carry a read-only permission
     // over; `create_new` does not follow a link at `tmp`.
@@ -396,6 +414,10 @@ fn copy_to(
         };
         copy.write_all(&buf[..read]).map_err(io_error(dest))?;
         hasher.update(&buf[..read]);
+        if monitor.is_cancelled() {
+            return Err(BackupError::Cancelled);
+        }
+        monitor.moved();
     }
     // The handle closes on return, before the rename: Windows cannot rename an open file.
     copy.set_modified(modified).map_err(io_error(dest))?;
@@ -493,6 +515,18 @@ pub struct ByState<'a> {
 /// report instead of storing it with the base to record then; `None` to store it.
 type Decided = (Hashes, Option<(Stored, Option<sync::Base>)>);
 
+/// What [`backup_games`] does next, or has done.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum Step<'a> {
+    /// A game is staged and compared with its newest backup.
+    Compare(&'a GameScan),
+    /// A game's snapshot is written.
+    Store(&'a GameScan),
+    /// A game is done.
+    Done(&'a GameBackup),
+}
+
 /// Stages `game` in `stage_root/<slug>` as [`backup_games`] does, with its registry keys read
 /// fresh from the scan's `registry_source`, and returns the staged hash list.
 ///
@@ -522,23 +556,37 @@ pub fn stage_game(game: &GameScan, stage_root: &Path) -> Result<Hashes, BackupEr
 ///
 /// The repository is reindexed and its snapshots listed once first; only those failures are
 /// returned as `Err`. Every game is staged and read before any is stored. A game's failure is in
-/// its [`GameBackup`] and does not stop the others. `progress` gets each outcome as it is done.
+/// its [`GameBackup`] and does not stop the others. `progress` gets each [`Step`]: every game is
+/// compared first, then each is stored if it needs to be, and done.
+///
+/// When the repository's [`Monitor`] ([`Storage::watch`]) is cancelled, the outcomes of the games
+/// done by then are returned; no snapshot of another game was written.
 pub fn backup_games(
     storage: &mut Storage,
     games: &[GameScan],
     stage_root: &Path,
     extra_tags: &[&str],
     by_state: Option<&ByState<'_>>,
-    mut progress: impl FnMut(&GameBackup),
+    mut progress: impl FnMut(Step<'_>),
 ) -> Result<Vec<GameBackup>, BackupError> {
-    storage.reindex()?;
-    let snapshots = storage.snapshots("salvajocs")?;
+    let monitor = storage.monitor();
+    let listed = (storage.reindex()).and_then(|()| storage.snapshots("salvajocs"));
+    if monitor.is_cancelled() {
+        return Ok(Vec::new());
+    }
+    let snapshots = listed?;
     let host = storage.hostname()?;
     // Read before anything is written: a read after a write would reindex first (ADR-0003).
     let decided: Vec<Result<Decided, BackupError>> = (games.iter())
         .map(|game| {
+            if monitor.is_cancelled() {
+                return Err(BackupError::Cancelled);
+            }
+            progress(Step::Compare(game));
+            monitor.moved();
             let slug = slug(&game.title);
-            let staged = stage_game(game, stage_root)?;
+            let registry = read_registry(game)?;
+            let staged = stage_watched(game, &registry, &stage_root.join(&slug), &monitor)?;
             let skip = match by_state {
                 Some(by_state) => {
                     decide(storage, by_state, game, &slug, &staged, &snapshots, &host)
@@ -550,11 +598,17 @@ pub fn backup_games(
         .collect();
     let mut outcomes = Vec::with_capacity(games.len());
     for (game, decided) in games.iter().zip(decided) {
+        // Also after comparing: a read that was cancelled made its game look unlike its backup.
+        if monitor.is_cancelled() {
+            break;
+        }
         let slug = slug(&game.title);
         let (result, base) = match decided {
             Err(err) => (Err(err), None),
             Ok((_, Some((stored, base)))) => (Ok(stored), base),
             Ok((staged, None)) => {
+                progress(Step::Store(game));
+                monitor.next_game();
                 let stage_dir = stage_root.join(&slug);
                 let result = backup_game(
                     storage,
@@ -573,13 +627,16 @@ pub fn backup_games(
                 (result, base)
             }
         };
+        if result.is_err() && monitor.is_cancelled() {
+            break;
+        }
         let outcome = GameBackup {
             title: game.title.clone(),
             slug,
             result,
             base,
         };
-        progress(&outcome);
+        progress(Step::Done(&outcome));
         outcomes.push(outcome);
     }
     Ok(outcomes)

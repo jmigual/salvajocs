@@ -1,5 +1,6 @@
 //! Repository storage over `rustic_core` (ADR-0003). The only module that names rustic types.
 
+mod monitor;
 mod rclone;
 mod rest_url;
 
@@ -20,6 +21,8 @@ use rustic_core::{
     repofile::{IndexFile, Node, SnapshotFile as RusticSnapshot, SnapshotId},
 };
 
+use monitor::Watch;
+pub use monitor::{Activity, Monitor};
 use rclone::Rclone;
 pub use rest_url::{
     REST_PASSWORD_KEY, join_rest_password, redact_rest_password, split_rest_password,
@@ -240,11 +243,21 @@ fn repository(backends: &RepositoryBackends) -> Result<Repository<()>, StorageEr
     Repository::new(&RepositoryOptions::default(), backends).map_err(open_failure)
 }
 
+/// The repository at `backends`, which are `watch`'s, with its progress reported there too.
+fn watched_repository(
+    backends: &RepositoryBackends,
+    watch: &Watch,
+) -> Result<Repository<()>, StorageError> {
+    Repository::new_with_progress(&RepositoryOptions::default(), backends, watch.clone())
+        .map_err(open_failure)
+}
+
 fn open_indexed(
     backends: &RepositoryBackends,
     password: &str,
+    watch: &Watch,
 ) -> Result<Repository<IndexedFullStatus>, StorageError> {
-    repository(backends)?
+    watched_repository(backends, watch)?
         .open(&Credentials::password(password))
         .and_then(Repository::to_indexed)
         .map_err(|err| {
@@ -470,6 +483,8 @@ pub struct Storage {
     stale: bool,
     /// The host new snapshots are stored with; `None`, outside tests, is rustic's default.
     host: Option<String>,
+    /// Who follows the requests and the progress, if anyone.
+    watch: Watch,
     /// The rclone serving an `rclone:` location. Last, so it stops after the repository is gone.
     _rclone: Option<Rclone>,
 }
@@ -486,7 +501,9 @@ impl Storage {
             config = config.set_compression(level);
         }
         let (backends, rclone) = location.backends()?;
-        let repo = repository(&backends)?
+        let watch = Watch::default();
+        let backends = watch.backends(&backends);
+        let repo = watched_repository(&backends, &watch)?
             .init(
                 &Credentials::password(password),
                 &KeyOptions::default(),
@@ -494,7 +511,7 @@ impl Storage {
             )
             .and_then(Repository::to_indexed)
             .map_err(backend)?;
-        Ok(Self::new(backends, password, repo, rclone))
+        Ok(Self::new(backends, password, repo, watch, rclone))
     }
 
     /// Opens the existing repository at `location`. Fails with [`StorageError::Missing`] if there
@@ -514,14 +531,17 @@ impl Storage {
                 )
             });
         }
-        let repo = open_indexed(&backends, password)?;
-        Ok(Self::new(backends, password, repo, rclone))
+        let watch = Watch::default();
+        let backends = watch.backends(&backends);
+        let repo = open_indexed(&backends, password, &watch)?;
+        Ok(Self::new(backends, password, repo, watch, rclone))
     }
 
     fn new(
         backends: RepositoryBackends,
         password: &str,
         repo: Repository<IndexedFullStatus>,
+        watch: Watch,
         rclone: Option<Rclone>,
     ) -> Self {
         Self {
@@ -530,8 +550,20 @@ impl Storage {
             repo,
             stale: false,
             host: None,
+            watch,
             _rclone: rclone,
         }
+    }
+
+    /// Reports the work of this repository to `monitor`, which can then cancel it, until called
+    /// again; `None` stops that. Once cancelled, every call fails until then.
+    pub fn watch(&self, monitor: Option<Monitor>) {
+        self.watch.set(monitor);
+    }
+
+    /// The monitor given to [`Storage::watch`], or one nobody else has.
+    pub(crate) fn monitor(&self) -> Monitor {
+        self.watch.get().unwrap_or_default()
     }
 
     /// The compression stored in the repository config.
@@ -552,7 +584,7 @@ impl Storage {
     /// Reopens the repository from its backend and reloads the index. Call once at the start of
     /// each backup run so parents written by earlier runs are found (ADR-0003).
     pub fn reindex(&mut self) -> Result<(), StorageError> {
-        self.repo = open_indexed(&self.backends, &self.password)?;
+        self.repo = open_indexed(&self.backends, &self.password, &self.watch)?;
         self.stale = false;
         Ok(())
     }

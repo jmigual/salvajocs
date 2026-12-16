@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use eframe::egui;
-use salvajocs_core::backup::{self, ByState, Stored};
+use salvajocs_core::backup::{self, ByState, Step, Stored};
 use salvajocs_core::changes::Mapper;
 use salvajocs_core::config::AppConfig;
 use salvajocs_core::custom_games;
@@ -13,14 +13,16 @@ use salvajocs_core::retention::{self, Cleanup, Retention};
 use salvajocs_core::scan::{self, Environment, GameScan, ScanReport};
 use salvajocs_core::selection::{self, Pending};
 use salvajocs_core::slug::slug;
+use salvajocs_core::storage::Monitor;
 use salvajocs_core::sync::{self, SyncError};
 
 use super::choices::{self, AfterBackup, Games};
+use super::progress::{Doing, Progress};
 use super::results::{GameResult, Outcome, summarize};
 use super::unsent::{
     Answer, Checked, Shared, conflict_lines, conflict_ui, has_unsent, rule_lines, send_unsent,
 };
-use super::{Backed, BackupTab, Cleaned, Progress, SaveProblems, lock, scan_progress};
+use super::{Backed, BackupTab, Cleaned, SaveProblems, lock, scan_progress};
 use crate::job::Job;
 use crate::state::{SharedStorage, State, chain, lock_storage};
 use crate::theme::{self, icons};
@@ -132,7 +134,7 @@ impl BackupTab {
     /// and filters each game by its settings. Core stores a [`BackupTab::held_back`] game only if
     /// it no longer waits, and its "not backed up" result is not shown. Last, it removes old
     /// backups by the repository's retention policy. With no game chosen it only saves the unsent
-    /// changes.
+    /// changes. Cancelled, it stops where it is and removes nothing (ADR-0037).
     pub(super) fn start_backup(&mut self, ctx: &egui::Context, state: &State) {
         let (Some(session), Some(config)) = (&state.session, &state.config) else {
             return;
@@ -146,16 +148,18 @@ impl BackupTab {
                 None => return,
             },
         };
+        let monitor = Monitor::default();
         let progress = Arc::new(Mutex::new(Progress {
             total: chosen,
-            done: Vec::new(),
-            cleaning: false,
             sending: has_unsent(Some(config)),
+            monitor: monitor.clone(),
+            ..Progress::default()
         }));
         self.progress = progress.clone();
         self.checked = Arc::default();
         let scanned = scan_progress(&self.checked, ctx);
         self.run_error = None;
+        self.cancelled = false;
         self.saving = SaveProblems::default();
         self.cleanup = None;
         self.shared = Shared::default();
@@ -168,21 +172,25 @@ impl BackupTab {
         let config_dir = state.env.config_dir.clone();
         let environment = state.env.environment.clone();
         let back_up_anyway = std::mem::take(&mut self.back_up_anyway);
-        self.running = Some(Job::spawn(ctx, move || {
+        let watched = storage.clone();
+        let run = move || {
             let source = Arc::downgrade(&storage);
             // First, so the scan and the cleanup go by this PC's custom games and rules.
             let shared = send_unsent(&storage, &config, &stage_root);
             lock(&progress).sending = false;
-            let Some((mut pending, settings)) = selection else {
-                return Ok(Backed {
-                    source,
-                    shared,
-                    report: None,
-                    error: None,
-                    saving: SaveProblems::default(),
-                    after: None,
-                    cleanup: None,
-                });
+            let stopped = |shared, saving, after| Backed {
+                source: source.clone(),
+                shared,
+                report: None,
+                error: None,
+                cancelled: monitor.is_cancelled(),
+                saving,
+                after,
+                cleanup: None,
+            };
+            let Some((mut pending, settings)) = selection.filter(|_| !monitor.is_cancelled())
+            else {
+                return stopped(shared, SaveProblems::default(), None);
             };
             let (mut saving, written) = match &mut pending {
                 Some(pending) => save_selection(
@@ -201,9 +209,19 @@ impl BackupTab {
                 pending.as_ref(),
                 &settings,
                 (&manifest, &config, &environment),
-                |_| true,
+                |_| !monitor.is_cancelled(),
                 scanned,
             );
+            // The scan left out the games after the cancel, so it is not shown.
+            if monitor.is_cancelled() {
+                let after = AfterBackup {
+                    source: source.clone(),
+                    pending,
+                    written,
+                    games: None,
+                };
+                return stopped(shared, saving, Some(after));
+            }
             if let Err(err) = &reloaded {
                 saving.warnings.push(format!(
                     "What to back up could not be read again, so the choices shown are used: \
@@ -211,8 +229,16 @@ impl BackupTab {
                 ));
             }
             // Counted as the button counts them: a held-back game only once its result shows.
-            let held = (games.iter()).filter(|game| held_back.contains(&slug(&game.title)));
-            lock(&progress).total = games.len() - held.count();
+            let waiting: Vec<_> = (games.iter())
+                .filter(|game| !held_back.contains(&slug(&game.title)))
+                .map(|game| game.title.clone())
+                .collect();
+            {
+                let mut progress = lock(&progress);
+                progress.total = waiting.len();
+                progress.waiting = waiting;
+            }
+            let mut compared = 0;
             let mapper = Mapper::new(&manifest, &config, &environment);
             let scope = config.secret_scope();
             let backed_up = back_up(
@@ -222,14 +248,29 @@ impl BackupTab {
                 &mapper,
                 (&config_dir, &scope),
                 &back_up_anyway,
-                |result| {
+                |step| {
                     let mut progress = lock(&progress);
-                    // The list showed it unticked, so "not backed up" is no news.
-                    if !hidden(&result, &held_back) {
-                        if held_back.contains(&slug(&result.title)) {
-                            progress.total += 1;
+                    match step {
+                        Does::Compare(title) => {
+                            compared += 1;
+                            progress.doing = Some(Doing::Comparing {
+                                title,
+                                number: compared,
+                                of: games.len(),
+                            });
                         }
-                        progress.done.push(result);
+                        Does::Save(title) => progress.doing = Some(Doing::Saving(title)),
+                        Does::Finish(result) => {
+                            progress.doing = None;
+                            progress.waiting.retain(|title| *title != result.title);
+                            // The list showed it unticked, so "not backed up" is no news.
+                            if !hidden(&result, &held_back) {
+                                if held_back.contains(&slug(&result.title)) {
+                                    progress.total += 1;
+                                }
+                                progress.done.push(result);
+                            }
+                        }
                     }
                     drop(progress);
                     waker.request_repaint();
@@ -245,17 +286,23 @@ impl BackupTab {
                             chain(&err)
                         ));
                     }
-                    lock(&progress).cleaning = true;
-                    waker.request_repaint();
-                    (None, Some(clean_up(&storage, &made, shared.rules_failed)))
+                    // Sealed first: a cleanup stopped halfway is not worth the risk.
+                    if monitor.seal() {
+                        lock(&progress).cleaning = true;
+                        waker.request_repaint();
+                        (None, Some(clean_up(&storage, &made, shared.rules_failed)))
+                    } else {
+                        (None, None)
+                    }
                 }
                 Err(err) => (Some(format!("{err:#}")), None),
             };
-            Ok(Backed {
+            Backed {
                 source,
                 shared,
                 report: Some(report),
                 error,
+                cancelled: monitor.is_cancelled(),
                 saving,
                 cleanup,
                 after: Some(AfterBackup {
@@ -264,9 +311,26 @@ impl BackupTab {
                     written,
                     games: reloaded.ok(),
                 }),
-            })
+            }
+        };
+        let monitor = lock(&self.progress).monitor.clone();
+        self.running = Some(Job::spawn(ctx, move || {
+            lock_storage(&watched)?.watch(Some(monitor));
+            let backed = run();
+            // A lock poisoned since is reported by the next job that needs it.
+            if let Ok(storage) = lock_storage(&watched) {
+                storage.watch(None);
+            }
+            Ok(backed)
         }));
     }
+}
+
+/// What [`back_up`] does with a game, by its title, or did.
+pub(super) enum Does {
+    Compare(String),
+    Save(String),
+    Finish(GameResult),
 }
 
 /// Whether the backup's `result` is left out of the results: a game of `held_back`, which the list
@@ -281,8 +345,8 @@ fn hidden(result: &GameResult, held_back: &BTreeSet<String>) -> bool {
 
 /// Backs up `games` into `storage` by each one's state on this PC, from its newest backup read
 /// through `mapper` and its base in the `sync-base.json` of `config_dir` under the repository's
-/// `scope`, calling `progress` with each game's result as it is done, then records the new bases there. A game
-/// whose slug is in `back_up_anyway` is backed up even when behind, changed on both PCs or of
+/// `scope`, telling `progress` what it does with each game, then records the new bases there. A
+/// game whose slug is in `back_up_anyway` is backed up even when behind, changed on both PCs or of
 /// unknown base. Returns the ids of the new snapshots, and why the bases were not recorded when
 /// they were not.
 pub(super) fn back_up(
@@ -292,7 +356,7 @@ pub(super) fn back_up(
     mapper: &Mapper,
     (config_dir, scope): (&Path, &str),
     back_up_anyway: &BTreeSet<String>,
-    mut progress: impl FnMut(GameResult),
+    mut progress: impl FnMut(Does),
 ) -> anyhow::Result<(Vec<String>, Option<SyncError>)> {
     let mut storage = lock_storage(storage)?;
     let host = storage.hostname()?;
@@ -310,7 +374,14 @@ pub(super) fn back_up(
         stage_root,
         &[],
         Some(&by_state),
-        |backup| progress(summarize(backup, back_up_anyway, &host)),
+        |step| match step {
+            Step::Compare(game) => progress(Does::Compare(game.title.clone())),
+            Step::Store(game) => progress(Does::Save(game.title.clone())),
+            Step::Done(backup) => {
+                progress(Does::Finish(summarize(backup, back_up_anyway, &host)));
+            }
+            _ => {}
+        },
     )?;
     let bases =
         (backups.iter()).filter_map(|backup| Some((backup.slug.clone(), backup.base.clone()?)));

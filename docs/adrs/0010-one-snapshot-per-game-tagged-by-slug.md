@@ -54,6 +54,7 @@ and paths by default.
 
 - A full backup of N games is one index load plus N backup calls. They run one after another,
   which keeps progress reporting simple; save sets are small.
+  - Amended by ADR-0037: each step of a game is reported, and the run can be cancelled.
   - Measured in plan step 12 (release build, 2026-11-16, local repo on tmpfs): one reindex plus
     20 per-game backups of one 100 kB file each takes 0.32-0.38 s when all 20 are new and
     0.29 s when all are unchanged and skipped.

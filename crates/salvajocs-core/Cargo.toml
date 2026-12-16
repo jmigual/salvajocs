@@ -12,6 +12,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+bytes.workspace = true
 dirs.workspace = true
 glob.workspace = true
 keyring-core.workspace = true

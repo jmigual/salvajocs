@@ -416,6 +416,7 @@ fn assert_bar_fits_after(
         "Backed up",
         "Manifest",
         "Back up",
+        "Cancel backup",
     ]
     .into_iter()
     .flat_map(|label| {
@@ -425,7 +426,7 @@ fn assert_bar_fits_after(
             .collect::<Vec<_>>()
     })
     .collect();
-    for label in ["Update available", "Back up"].iter().chain(shown) {
+    for label in ["Update available"].iter().chain(shown) {
         assert!(
             items.iter().any(|(item, _)| item == label),
             "{label} is shown"
@@ -461,7 +462,7 @@ fn release() -> Release {
 
 #[test]
 fn the_bar_fits_while_an_update_downloads() {
-    assert_bar_fits_after(&["Downloading"], |app, ctx| {
+    assert_bar_fits_after(&["Back up", "Downloading"], |app, ctx| {
         app.updater.offer(release(), true);
         Some(app.updater.hold_download(ctx))
     });
@@ -469,7 +470,7 @@ fn the_bar_fits_while_an_update_downloads() {
 
 #[test]
 fn the_bar_fits_while_a_downloaded_update_waits() {
-    assert_bar_fits_after(&[], |app, _| {
+    assert_bar_fits_after(&["Back up"], |app, _| {
         app.updater.offer(release(), true);
         app.updater.set_ready(PathBuf::from("setup.exe"));
         None
@@ -478,7 +479,7 @@ fn the_bar_fits_while_a_downloaded_update_waits() {
 
 #[test]
 fn the_bar_fits_with_restart_now() {
-    assert_bar_fits_after(&["Restart now"], |app, _| {
+    assert_bar_fits_after(&["Back up", "Restart now"], |app, _| {
         app.updater.offer(release(), true);
         app.updater
             .set_replaced(PathBuf::from("salvajocs.AppImage"));
@@ -488,11 +489,14 @@ fn the_bar_fits_with_restart_now() {
 
 #[test]
 fn a_running_backup_keeps_its_progress_beside_a_waiting_update() {
-    assert_bar_fits_after(&["Backed up", "Update ready"], |app, ctx| {
-        app.updater.offer(release(), true);
-        app.updater.set_ready(PathBuf::from("setup.exe"));
-        Some(app.backup.hold_backup(ctx))
-    });
+    assert_bar_fits_after(
+        &["Backed up", "Cancel backup", "Update ready"],
+        |app, ctx| {
+            app.updater.offer(release(), true);
+            app.updater.set_ready(PathBuf::from("setup.exe"));
+            Some(app.backup.hold_backup(ctx))
+        },
+    );
 }
 
 /// An app with its repository open, driven as eframe does: `logic`, then `ui`, every frame.

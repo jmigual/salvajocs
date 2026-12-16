@@ -6,6 +6,14 @@ All notable changes to salvajocs. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A running backup shows what it does: the bar names the game, the step and how much of it is
+  saved, and **This backup** lists every game with its state. When nothing moves for 30 seconds,
+  the bar says so.
+- **Cancel backup** stops a running backup, also while the server does not answer. The games
+  already backed up stay saved.
+
 ## [0.11.0] - 2026-11-29
 
 Upgrade salvajocs on all your PCs at the same time: a PC on an older version does not follow the

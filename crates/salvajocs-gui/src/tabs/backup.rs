@@ -30,13 +30,15 @@ use preview::{
     FileAction, Listed, Preview, badges, change_count, files_ui, header_of, preview_ui, to_choose,
     unknown,
 };
-use results::{GameResult, Outcome};
+use progress::Progress;
+use results::Outcome;
 use unsent::{Asking, Checked, Shared, is_session};
 
 mod bar;
 pub(crate) mod choices;
 mod compare;
 mod preview;
+mod progress;
 mod results;
 pub(crate) mod run;
 pub(crate) mod unsent;
@@ -53,19 +55,6 @@ fn describe_problem(problem: &ScanProblem) -> String {
         ProblemKind::Unreadable(error) => format!("{path}: cannot be read ({error})"),
         _ => format!("{path}: cannot be scanned"),
     }
-}
-
-/// How far the running backup is, shared with its job.
-#[derive(Default)]
-struct Progress {
-    /// The games the backup goes through, known once its scan is done.
-    total: usize,
-    /// The outcome of each game finished so far.
-    done: Vec<GameResult>,
-    /// Every game is done and old backups are being removed.
-    cleaning: bool,
-    /// This PC's unsent custom games and rules are being saved, before anything else.
-    sending: bool,
 }
 
 /// What saving the selection before a backup ran into.
@@ -100,6 +89,8 @@ struct Backed {
     report: Option<ScanReport>,
     /// Why the run stopped early, if it did.
     error: Option<String>,
+    /// The user cancelled the run before its cleanup.
+    cancelled: bool,
     /// What saving the selection ran into.
     saving: SaveProblems,
     /// What the backup left of the selection; `None` when no game was chosen.
@@ -151,6 +142,8 @@ pub struct BackupTab {
     /// The games the running scan, or the backup's, has checked and its total; 0 before it starts.
     checked: Arc<Mutex<(usize, usize)>>,
     run_error: Option<String>,
+    /// The last backup was cancelled.
+    cancelled: bool,
     saving: SaveProblems,
     cleanup: Option<Cleaned>,
     /// A cleanup forgot snapshots since [`BackupTab::take_removed`] last ran.
@@ -248,6 +241,7 @@ impl BackupTab {
                     shared,
                     report,
                     error,
+                    cancelled,
                     saving,
                     after,
                     cleanup,
@@ -257,6 +251,7 @@ impl BackupTab {
                         self.start_preview(ctx, state);
                     }
                     self.run_error = error;
+                    self.cancelled = cancelled;
                     self.saving = saving;
                     // A game saved before the run stopped early counts too.
                     self.saved |= (lock(&self.progress).done.iter()).any(|game| {

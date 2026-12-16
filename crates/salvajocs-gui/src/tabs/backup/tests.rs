@@ -30,7 +30,8 @@ use super::preview::{
     Baseline, Header, Next, change_count, compare_line, header_of, hint, next_backup, preview,
     preview_text, sentence, summary,
 };
-use super::results::{Level, summarize};
+use super::progress::Doing;
+use super::results::{GameResult, Level, summarize};
 use super::run::{back_up, clean_up};
 use super::unsent::conflict_lines;
 use super::*;
@@ -1225,6 +1226,7 @@ fn scan_and_backup_wait_while_a_backup_runs() {
             shared: Shared::default(),
             report: Some(report),
             error: None,
+            cancelled: false,
             saving: SaveProblems::default(),
             after: Some(AfterBackup {
                 source: std::sync::Weak::new(),
@@ -1238,7 +1240,7 @@ fn scan_and_backup_wait_while_a_backup_runs() {
     harness.step();
     harness.step();
     assert!(is_disabled(&harness, "Scan for games"));
-    assert!(is_disabled(&harness, "Back up 1 game"));
+    assert!(harness.query_by_label("Back up 1 game").is_none());
     drop(release);
 }
 
@@ -1304,6 +1306,45 @@ fn a_backup_shows_the_games_its_scan_checked() {
     *lock(&harness.state().0.checked) = (10, 10);
     harness.step();
     assert!(harness.query_by_label("Backed up 0 of 0 games").is_some());
+    drop(release);
+}
+
+#[test]
+fn a_running_backup_lists_its_games_and_can_be_cancelled_until_its_cleanup() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut harness = theme::harness(
+        |ui, (tab, state)| with_bar(ui, tab, state, false),
+        (listing(&["Foo", "Bar"]), state(dir.path())),
+    );
+    settle(&mut harness);
+    let ctx = harness.ctx.clone();
+    let release = harness.state_mut().0.hold_backup(&ctx);
+    {
+        let mut progress = lock(&harness.state().0.progress);
+        progress.total = 2;
+        progress.waiting = vec!["Foo".into(), "Bar".into()];
+        progress.doing = Some(Doing::Saving("Foo".into()));
+        progress.cleaning = true;
+    }
+    harness.step();
+    assert!(is_disabled(&harness, "Cancel backup"), "while cleaning up");
+
+    lock(&harness.state().0.progress).cleaning = false;
+    harness.step();
+    for text in [
+        "This backup",
+        "Foo: backing up",
+        "Bar: waiting",
+        "Backing up Foo, 1 of 2 games",
+    ] {
+        assert!(harness.query_by_label(text).is_some(), "{text}");
+    }
+    harness.get_by_label("Cancel backup").click();
+    harness.step();
+    harness.step();
+    assert!(lock(&harness.state().0.progress).monitor.is_cancelled());
+    assert!(is_disabled(&harness, "Cancel backup"));
+    assert!(harness.query_by_label("Cancelling the backup").is_some());
     drop(release);
 }
 
@@ -2490,6 +2531,45 @@ fn a_repository_switched_during_the_backup_keeps_the_changes_unsent() {
     let config = harness.state().1.config.as_ref().unwrap();
     assert_eq!(config.custom_games_unsent, unsent);
     assert!(stored_game(&dir.path().join("first"), "Mine").is_some());
+}
+
+#[test]
+fn a_cancelled_backup_writes_nothing_more_and_the_next_one_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = state(dir.path());
+    let config = state.config.as_mut().unwrap();
+    config.custom_games = vec![custom("Mine", "Mine")];
+    config.custom_games_unsent = vec![custom_games::Unsent::new("Mine".into(), None)];
+    let unsent = config.custom_games_unsent.clone();
+    let mut harness = no_games_found(state);
+    let ctx = harness.ctx.clone();
+
+    let storage = harness.state().1.session.as_ref().unwrap().storage.clone();
+    let held = storage.lock().unwrap();
+    let (tab, state) = harness.state_mut();
+    tab.start_backup(&ctx, state);
+    harness.step();
+    harness.get_by_label("Cancel backup").click();
+    harness.step();
+    drop(held);
+    step_until(&mut harness, "the backup", backed_up);
+    settle(&mut harness);
+    let cancelled = |harness: &TabHarness| {
+        harness
+            .query_by_label_contains("The backup was cancelled")
+            .is_some()
+    };
+    assert!(cancelled(&harness));
+    assert!(stored_game(dir.path(), "Mine").is_none());
+    let config = harness.state().1.config.as_ref().unwrap();
+    assert_eq!(config.custom_games_unsent, unsent);
+
+    let (tab, state) = harness.state_mut();
+    tab.start_backup(&ctx, state);
+    step_until(&mut harness, "the next backup", backed_up);
+    settle(&mut harness);
+    assert!(!cancelled(&harness));
+    assert!(stored_game(dir.path(), "Mine").is_some());
 }
 
 #[test]

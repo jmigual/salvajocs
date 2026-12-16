@@ -11,6 +11,7 @@ repository = "https://github.com/jmigual/salvajocs"
 
 [workspace.dependencies]
 anyhow = "1.0.104"
+bytes = "1.12.1"
 dbus-secret-service-keyring-store = { version = "1.0.1", features = ["vendored", "crypto-rust"] }
 dirs = "7.0.0"
 eframe = { version = "0.37.0", default-features = false }

@@ -588,11 +588,27 @@ fn backup_creates_tagged_labelled_snapshot_per_game() {
         &stage_root,
         &["extra"],
         Some(&by_state),
-        |outcome| seen.push(outcome.title.clone()),
+        |step| {
+            seen.push(match step {
+                Step::Compare(game) => format!("compare {}", game.title),
+                Step::Store(game) => format!("store {}", game.title),
+                Step::Done(backup) => format!("done {}", backup.title),
+            });
+        },
     )
     .unwrap();
 
-    assert_eq!(seen, ["Foo, Part 1: ünï", "Bar"]);
+    assert_eq!(
+        seen,
+        [
+            "compare Foo, Part 1: ünï",
+            "compare Bar",
+            "store Foo, Part 1: ünï",
+            "done Foo, Part 1: ünï",
+            "store Bar",
+            "done Bar",
+        ]
+    );
     for (game, outcome) in games.iter().zip(&outcomes) {
         let slug = slug(&game.title);
         assert_eq!((&outcome.title, &outcome.slug), (&game.title, &slug));
@@ -614,6 +630,65 @@ fn backup_creates_tagged_labelled_snapshot_per_game() {
         assert!(restored.join("files/WinAppData/Game/save.sav").is_file());
     }
     assert_eq!(storage.snapshots("salvajocs").unwrap().len(), 2);
+}
+
+/// Backs up two new games, cancelling at the step `cancel_at` accepts. Returns the titles done
+/// and how many snapshots the repository then holds.
+fn cancelled_backup(cancel_at: impl Fn(&Step) -> bool) -> (Vec<String>, usize) {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut storage = init_repo(tmp.path());
+    let games = [
+        game_with_save(tmp.path(), "Foo", "foo"),
+        game_with_save(tmp.path(), "Bar", "bar"),
+    ];
+    let monitor = Monitor::default();
+    storage.watch(Some(monitor.clone()));
+    let stage_root = tmp.path().join("stage");
+    let outcomes = backup_games(&mut storage, &games, &stage_root, &[], None, |step| {
+        if cancel_at(&step) {
+            monitor.cancel();
+        }
+    })
+    .unwrap();
+    storage.watch(None);
+    let titles = (outcomes.iter())
+        .map(|outcome| {
+            assert!(matches!(outcome.result, Ok(Stored::New(_))), "{outcome:?}");
+            outcome.title.clone()
+        })
+        .collect();
+    (titles, storage.snapshots("salvajocs").unwrap().len())
+}
+
+#[test]
+fn a_cancelled_backup_keeps_the_games_done_and_writes_no_other() {
+    let none = Vec::<String>::new();
+    let at_compare = cancelled_backup(|step| matches!(step, Step::Compare(g) if g.title == "Bar"));
+    assert_eq!(at_compare, (none.clone(), 0));
+    let at_first = cancelled_backup(|step| matches!(step, Step::Store(g) if g.title == "Foo"));
+    assert_eq!(at_first, (none, 0));
+    let at_second = cancelled_backup(|step| matches!(step, Step::Store(g) if g.title == "Bar"));
+    assert_eq!(at_second, (vec!["Foo".to_owned()], 1));
+    let after_first = cancelled_backup(|step| matches!(step, Step::Done(b) if b.title == "Foo"));
+    assert_eq!(after_first, (vec!["Foo".to_owned()], 1));
+}
+
+#[test]
+fn the_monitor_counts_the_bytes_of_the_game_being_stored() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut storage = init_repo(tmp.path());
+    let games = [game_with_save(tmp.path(), "Foo", "foo")];
+    let monitor = Monitor::default();
+    storage.watch(Some(monitor.clone()));
+    let stage_root = tmp.path().join("stage");
+    backup_games(&mut storage, &games, &stage_root, &[], None, |_| {}).unwrap();
+    let activity = monitor.activity();
+    assert!(activity.total > 0);
+    assert_eq!(
+        (activity.read, activity.uploading),
+        (activity.total, 0),
+        "{activity:?}"
+    );
 }
 
 #[test]

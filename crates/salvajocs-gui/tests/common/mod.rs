@@ -269,7 +269,7 @@ pub fn screen(harness: &Harness<'static, App>) -> String {
 /// the games included.
 pub fn run_until_backed_up(harness: &mut Harness<'static, App>, result: &str) {
     run_until(harness, "the backup to finish", |h| {
-        shows(h, result) && !shows(h, "Backed up ") && !shows(h, "Removing old backups")
+        shows(h, result) && !shows(h, "Cancel backup")
     });
 }
 
