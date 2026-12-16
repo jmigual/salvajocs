@@ -6,6 +6,8 @@
 the base reads Up to date, not Ahead (ADR-0036).
 **Amended:** 2026-11-26 (the user's request): Back up no longer asks. A game behind, changed on
 both or of unknown base waits for a choice: unticked, with a compare window that holds it.
+**Amended:** 2026-12-16: the preview compares the registry keys and `salvajocs.json` too, so it no
+longer reads up to date for a game Back up finds behind.
 
 ## Context
 
@@ -52,17 +54,14 @@ parallel branch.
   compared as N; a base without a list whose snapshot is gone is not equal. A newest that Back
   up cannot read counts as one without a list, and a base snapshot it cannot read as gone: Back
   up cannot confirm an equality then, so the game waits (or is stored, when ahead); nothing is
-  lost. The preview, which reads neither the registry nor `salvajocs.json`, finds L = B only
-  when neither side has registry keys and the scan would stage the same `salvajocs.json`, so it
-  never predicts behind for a game Back up finds changed on both.
+  lost. The preview reads the registry keys too and works out the `salvajocs.json` Back up would
+  stage (`backup::ScannedRegistry`; amended 2026-12-16), so it compares what Back up compares.
+  What it cannot read is unknown: it makes L neither differ from N nor equal B.
 - **One pure function decides**: `sync::state(saves, newest, base, base_backup)` in
   `core::sync`, called by the preview (`Saves::Scanned`) and by `backup_games`
-  (`Saves::Staged`), with the same rules. A scan does not read the registry or
-  `salvajocs.json`, so the two can differ; Back up's decision then wins and its results line
-  says so, never silently. The preview never predicts behind for a game Back up finds changed
-  on both, but
-  against a newest of the same build it can read up to date when the registry or
-  `salvajocs.json` differs and Back up decides otherwise. It reads nothing from the
+  (`Saves::Staged`), with the same rules. The two can differ when the saves changed in between,
+  when something could not be read, or for registry keys across builds; Back up's decision then
+  wins and its results line says so, never silently. It reads nothing from the
   repository; `Base::to_read` names the base snapshot a caller must read for it, only when
   L ≠ N, so an up-to-date game reads nothing more.
 - **The base record** is local, per PC: `<config_dir>/sync-base.json`, keyed by the
@@ -189,9 +188,8 @@ parallel branch.
   newest, waits for a choice once: its seed is that backup, which reads unknown base, not ahead.
 - `secret_scope()` also holds non-secret option values of the repository, so editing one of
   them keys every base anew: each game falls back to its seed, which waits rather than stores.
-- A game with registry keys, or whose `salvajocs.json` would change (a new prefix or root), never
-  reads behind in the preview; it reads changed on both there, and Back up decides from the
-  staged list.
+- A game whose files equal the newest backup's can still wait for a choice, as only its registry
+  keys or its `salvajocs.json` (a new prefix or root) differ. The compare window says so.
 - When some paths of a game could not be read, the preview cannot predict its `salvajocs.json`,
   so the list may show it changed on both while Back up decides behind from the staged list.
   With consent core stores it either way (behind, changed on both and unknown base all store

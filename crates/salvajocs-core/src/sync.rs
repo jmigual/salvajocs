@@ -11,7 +11,7 @@ use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
 
-use crate::backup;
+use crate::backup::ScannedRegistry;
 use crate::changes::{self, Baseline, Comparison, Counts};
 use crate::fsutil::write_atomic;
 use crate::layout::{FILES_DIR, Hashes};
@@ -241,6 +241,8 @@ pub enum Saves<'a> {
         game: &'a GameScan,
         /// The game's backup selection.
         settings: &'a GameSettings,
+        /// The game's registry keys as they are now.
+        registry: &'a ScannedRegistry,
         /// The scan compared with the newest backup ([`changes::compare_game`] on
         /// [`Baseline::compared`]); unused when there is none.
         compared: &'a Comparison,
@@ -255,8 +257,9 @@ impl Saves<'_> {
             Saves::Scanned {
                 game,
                 settings,
+                registry,
                 compared,
-            } => unchanged(game, settings, compared, newest),
+            } => unchanged(game, settings, registry, compared, newest),
         }
     }
 
@@ -264,14 +267,19 @@ impl Saves<'_> {
     fn equal_backup(&self, backup: &Baseline) -> bool {
         match *self {
             Saves::Staged(staged) => backup.same_content(staged),
-            Saves::Scanned { game, settings, .. } => {
+            Saves::Scanned {
+                game,
+                settings,
+                registry,
+                ..
+            } => {
                 let (listing, hashes) = backup.compared();
                 let comparison = changes::compare_game(game, listing, hashes);
                 // Mapped, `skip_blocker` already refuses the registry and the meta is not compared.
-                unchanged(game, settings, &comparison, backup)
+                unchanged(game, settings, registry, &comparison, backup)
                     && (backup.mapped.is_some()
                         || (backup.hashes.as_ref())
-                            .is_some_and(|list| same_extras(game, settings, list)))
+                            .is_some_and(|list| same_extras(game, settings, registry, list)))
             }
         }
     }
@@ -280,24 +288,31 @@ impl Saves<'_> {
     fn equal_list(&self, list: &Hashes) -> bool {
         match *self {
             Saves::Staged(staged) => staged.same_content(list),
-            Saves::Scanned { game, settings, .. } => {
+            Saves::Scanned {
+                game,
+                settings,
+                registry,
+                ..
+            } => {
                 let comparison = changes::compare_game(game, &listing_of(list), Some(list));
                 changes::counts(game, &comparison, settings) == Some(Counts::default())
-                    && same_extras(game, settings, list)
+                    && same_extras(game, settings, registry, list)
             }
         }
     }
 }
 
-/// Whether a backup of `game` by `settings` would stage the `salvajocs.json` that `list` hashes,
-/// and neither has registry keys, which a scan does not read: so a scan that finds `list`'s files
-/// is equal by [`Hashes::same_content`] too.
-fn same_extras(game: &GameScan, settings: &GameSettings, list: &Hashes) -> bool {
-    list.registry.is_none()
-        && selection::apply(game, settings).is_some_and(|applied| {
-            applied.registry_source.is_none()
-                && backup::meta_sha256(&applied).is_some_and(|meta| meta == list.meta)
-        })
+/// Whether a backup of `game`, whose keys are `registry`, by `settings` would surely stage the
+/// `salvajocs.json` and `registry.json` that `list` hashes: a scan that finds `list`'s files is
+/// then equal by [`Hashes::same_content`] too.
+fn same_extras(
+    game: &GameScan,
+    settings: &GameSettings,
+    registry: &ScannedRegistry,
+    list: &Hashes,
+) -> bool {
+    selection::apply(game, settings)
+        .is_some_and(|applied| registry.same_extras(&applied, list) == Some(true))
 }
 
 /// Whether `comparison` of `game` with `backup` finds nothing that a backup by `settings` would
@@ -305,12 +320,13 @@ fn same_extras(game: &GameScan, settings: &GameSettings, list: &Hashes) -> bool 
 fn unchanged(
     game: &GameScan,
     settings: &GameSettings,
+    registry: &ScannedRegistry,
     comparison: &Comparison,
     backup: &Baseline,
 ) -> bool {
     changes::counts(game, comparison, settings) == Some(Counts::default())
         && selection::apply(game, settings)
-            .is_some_and(|applied| backup.skip_blocker(&applied).is_none())
+            .is_some_and(|applied| backup.skip_blocker(&applied, registry).is_none())
 }
 
 /// The files of the staged hash list `list` as a listing of a snapshot's staged directory, for
@@ -332,11 +348,9 @@ fn listing_of(list: &Hashes) -> Vec<SnapshotFile> {
 /// `base_backup` is the snapshot [`Base::to_read`] names, through the same mapper, when the
 /// repository still has it; another snapshot is ignored. Callers read it only when `to_read`
 /// names it, since the state depends on it only then. The preview and Back up both decide here,
-/// from the scan and from the staged list. A scan does not read the registry or
-/// `salvajocs.json`, so the two can differ, and Back up's decision then wins. A scan reads as B
-/// only when neither can differ, so the preview never predicts [`State::Behind`] for a game Back
-/// up asks about; against a newest of the same build it can read [`State::UpToDate`] when Back up
-/// does not.
+/// from the scan and from the staged list. They differ only when something changed in between or
+/// could not be read: what is unknown never makes a scan differ from N, nor equal B, so the
+/// preview never predicts [`State::Behind`] for a game Back up asks about.
 ///
 /// - No N: [`State::NoBackupYet`].
 /// - L = N: [`State::UpToDate`]. Staged, by [`Baseline::same_content`]; scanned, when the counts

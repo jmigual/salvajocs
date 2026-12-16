@@ -21,6 +21,11 @@ All notable changes to salvajocs. The format follows
 - One request to a server may take 1 hour instead of 10 minutes, so a slow upload is no longer cut
   off and started again. `timeout` in the Advanced options still overrides it.
 
+### Fixed
+
+- The Backup tab no longer shows a game as up to date when Back up then says it is behind. The
+  list now also compares the registry keys and the recorded save folders, as Back up does.
+
 ## [0.11.0] - 2026-11-29
 
 Upgrade salvajocs on all your PCs at the same time: a PC on an older version does not follow the

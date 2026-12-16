@@ -727,5 +727,50 @@ fn read_registry(game: &GameScan) -> Result<RegistryExport, BackupError> {
     }
 }
 
+/// The registry keys of a scanned game as they are now, each exported on its own, so that the
+/// keys a backup leaves out can still be chosen. Lets a preview tell what Back up would stage
+/// besides the files (ADR-0035).
+#[derive(Debug, Clone, Default)]
+pub struct ScannedRegistry(Option<BTreeMap<String, RegistryExport>>);
+
+impl ScannedRegistry {
+    /// Reads the keys of `game` from its registry source. Keys that cannot be read are no error
+    /// here: what they hold is then unknown.
+    pub fn read(game: &GameScan) -> Self {
+        let export = |key: &String| {
+            let mut alone = game.clone();
+            alone.registry_keys = vec![key.clone()];
+            Some((key.clone(), read_registry(&alone).ok()?))
+        };
+        Self(game.registry_keys.iter().map(export).collect())
+    }
+
+    /// Whether a backup of `game`, filtered as the backup stores it, would stage the
+    /// `salvajocs.json` and `registry.json` that `list` hashes; `None` when that is unknown, as
+    /// some path or key of the game could not be read.
+    pub(crate) fn same_extras(&self, game: &GameScan, list: &Hashes) -> Option<bool> {
+        let meta = meta_sha256(game).map(|meta| meta == list.meta);
+        let registry = self.sha256(game).map(|registry| registry == list.registry);
+        match (meta, registry) {
+            (Some(false), _) | (_, Some(false)) => Some(false),
+            (Some(true), Some(true)) => Some(true),
+            _ => None,
+        }
+    }
+
+    /// The SHA-256 of the `registry.json` [`stage`] writes for `game`, the inner `None` when it
+    /// writes none; `None` when the keys are unknown.
+    fn sha256(&self, game: &GameScan) -> Option<Option<String>> {
+        let mut all = RegistryExport::default();
+        if game.registry_source.is_some() {
+            let read = self.0.as_ref()?;
+            for key in &game.registry_keys {
+                all.keys.extend(read.get(key)?.keys.clone());
+            }
+        }
+        Some((!all.keys.is_empty()).then(|| sha256_bytes(&json(&all))))
+    }
+}
+
 #[cfg(test)]
 mod tests;

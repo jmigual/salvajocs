@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use eframe::egui::{self, Checkbox, RichText, Role, Ui, WidgetInfo};
+use salvajocs_core::backup::ScannedRegistry;
 use salvajocs_core::changes::{self, Comparison, Counts, FileState, Mapper, NoSkip};
 use salvajocs_core::crossbuild::{self, Confidence, MappingEntry, ResolveError};
 use salvajocs_core::scan::{Environment, GameScan};
@@ -65,6 +66,8 @@ pub(super) struct Baseline {
     pub(super) base_time: Option<SystemTime>,
     /// The base's snapshot, read only when [`sync::Base::to_read`] names it.
     pub(super) base_backup: Option<changes::Baseline>,
+    /// The game's registry keys when it was compared.
+    pub(super) registry: ScannedRegistry,
 }
 
 impl Baseline {
@@ -132,9 +135,11 @@ fn preview_game(
     });
     // The job does not know which files the game's settings tick, so it decides with all of them.
     let settings = GameSettings::default();
+    let registry = ScannedRegistry::read(game);
     let saves = Saves::Scanned {
         game,
         settings: &settings,
+        registry: &registry,
         compared: &comparison,
     };
     let needed = (base.as_ref()).is_some_and(|base| base.to_read(&saves, &baseline).is_some());
@@ -154,6 +159,7 @@ fn preview_game(
         base_time: base_info.map(|info| info.time),
         base,
         base_backup,
+        registry,
     }))
 }
 
@@ -345,7 +351,7 @@ pub(super) fn next_backup<'a>(
     let blocker = if counts == Counts::default() {
         // The scan the backup stores, whose registry keys may all be unticked.
         let applied = selection::apply(game, settings)?;
-        let blocker = baseline.newest.skip_blocker(&applied);
+        let blocker = (baseline.newest).skip_blocker(&applied, &baseline.registry);
         if blocker.is_none() {
             return Some(Next::Same {
                 newest,
@@ -359,6 +365,7 @@ pub(super) fn next_backup<'a>(
     let saves = Saves::Scanned {
         game,
         settings,
+        registry: &baseline.registry,
         compared: &baseline.comparison,
     };
     let (base, base_backup) = (baseline.base.as_ref(), baseline.base_backup.as_ref());
@@ -499,6 +506,10 @@ pub(super) fn sentence(next: &Next<'_>) -> String {
                      will be made, as that backup is from the other build and the registry keys \
                      are not compared"
                 ),
+                Some(NoSkip::Extras) => format!(
+                    "No changes to the files since the backup from {host}, {date}, but a backup \
+                     will be made, as the registry keys or the recorded save folders differ"
+                ),
                 Some(NoSkip::Unmapped) => format!(
                     "{same}, but a backup will be made, as some of its files have no place here"
                 ),
@@ -549,8 +560,14 @@ pub(super) fn sentence(next: &Next<'_>) -> String {
 }
 
 /// How this PC's saves differ from the backup `backup` names (`the newest backup`), by `counts`,
-/// as sentences from this PC's side; empty when they do not differ.
+/// as sentences from this PC's side. Files that do not differ are said too: the window is open,
+/// so something else does, or is unknown.
 fn differences(counts: &Counts, backup: &str) -> String {
+    if *counts == Counts::default() {
+        return "The files are the same, but the registry keys or the recorded save folders \
+                differ or could not be compared."
+            .to_owned();
+    }
     let files = |count| crate::tabs::count(count, "file");
     let differ = if counts.changed == 1 {
         "differs"

@@ -838,31 +838,44 @@ fn skip_blocker_says_registry_when_either_side_has_keys() {
     let tmp = tempfile::tempdir().unwrap();
     let save = write(&tmp.path().join("a.sav"), b"save", at(1));
     let mut game = game(vec![found(Base::Home, "g/a.sav", &save)]);
+    let registry = ScannedRegistry::default();
     let baseline = mapped_baseline(files, &[], None);
-    assert_eq!(baseline.skip_blocker(&game), None);
+    assert_eq!(baseline.skip_blocker(&game, &registry), None);
     assert_eq!(
-        mapped_baseline(files, &[], Some("keys")).skip_blocker(&game),
+        mapped_baseline(files, &[], Some("keys")).skip_blocker(&game, &registry),
         Some(NoSkip::Registry)
     );
     assert_eq!(
-        mapped_baseline(files, &["WinAppData/H/b"], None).skip_blocker(&game),
+        mapped_baseline(files, &["WinAppData/H/b"], None).skip_blocker(&game, &registry),
         Some(NoSkip::Unmapped)
     );
     let key = "HKEY_CURRENT_USER/Software/G";
     game.registry_keys = vec![key.into()];
     game.registry_source = Some(RegistrySource::Windows);
-    assert_eq!(baseline.skip_blocker(&game), Some(NoSkip::Registry));
+    assert_eq!(
+        baseline.skip_blocker(&game, &registry),
+        Some(NoSkip::Registry)
+    );
     // Every key unticked: the backup stores no registry, so the skip holds.
     let mut settings = GameSettings::default();
     settings.registry.insert(key.into(), false);
     let applied = selection::apply(&game, &settings).unwrap();
-    assert_eq!(baseline.skip_blocker(&applied), None);
-    // The same build never previews the registry, as before.
+    assert_eq!(baseline.skip_blocker(&applied, &registry), None);
+    // Of the same build, `salvajocs.json` and the keys count too.
     let mut same_build = baseline.clone();
     same_build.mapped = None;
-    assert_eq!(same_build.skip_blocker(&game), None);
+    assert_eq!(
+        same_build.skip_blocker(&game, &registry),
+        Some(NoSkip::Extras)
+    );
+    let hashes = same_build.hashes.as_mut().unwrap();
+    hashes.meta = crate::backup::meta_sha256(&game).unwrap();
+    assert_eq!(same_build.skip_blocker(&game, &registry), None);
     same_build.hashes = None;
-    assert_eq!(same_build.skip_blocker(&game), Some(NoSkip::NoHashList));
+    assert_eq!(
+        same_build.skip_blocker(&game, &registry),
+        Some(NoSkip::NoHashList)
+    );
 }
 
 #[test]

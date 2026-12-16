@@ -226,7 +226,7 @@ out. Hover the icons to read the full sentence, such as
 | Minus in a circle | Removed: files in the backup that the next backup will not hold. |
 | Question mark | Files that could not be read to compare them. |
 | Check mark in a circle, no number | Up to date: this PC's saves are the newest backup's, so no backup will be made. |
-| Equals sign, no number | No changes since that backup, but a backup is still made: that backup has no list of hashes (it was made by salvajocs 0.5.0 or older), or it is from the other build and one side has registry keys. |
+| Equals sign, no number | No changes since that backup, but a backup is still made: that backup has no list of hashes (it was made by salvajocs 0.5.0 or older), it is from the other build and one side has registry keys, or only the registry keys, the save folders or the Wine prefix changed. |
 | Plus in a circle, no number | No backup yet: the repository has no backup of the game. |
 | Arrow pointing down, in amber | Behind: a newer backup exists, usually from another PC, and this PC has not changed the saves since it last synced. Hover it to read `Behind: <host> made a newer backup, <date>. Click to compare`; `<host>` is "this PC" when this PC made the newest backup. |
 | Warning sign, in amber | Changed on both: a newer backup exists, and this PC changed the saves too since it last synced. |
@@ -286,8 +286,9 @@ lines. A long diff shows its first 1000 lines. The backup's
 copy is read when you click the button, so the repository must be reachable; if it is not, the
 dialog says it could not read the backup.
 
-The comparison leaves out the registry keys and the list of save folders, so a game shown as
-unchanged is still backed up when only those changed.
+The comparison includes the registry keys, the list of save folders and the Wine prefix the saves
+are in. When only those differ, no file shows a mark: the game shows the equals sign and is backed
+up, or it waits for your choice, and its compare window says that the files are the same.
 
 The newest backup may come from the other build of the game: the native Linux build on one
 machine and the Windows build (native, or in Wine or Proton) on another. Its folders are then

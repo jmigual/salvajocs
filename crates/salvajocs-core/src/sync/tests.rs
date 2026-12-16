@@ -31,7 +31,7 @@ fn sha256(bytes: &[u8]) -> String {
 fn list_at(files: Files, modified: Option<Duration>) -> Hashes {
     Hashes {
         format: HASHES_FORMAT,
-        meta: backup::meta_sha256(&bare_scan()).unwrap(),
+        meta: crate::backup::meta_sha256(&bare_scan()).unwrap(),
         registry: None,
         files: (files.iter())
             .map(|(key, bytes)| {
@@ -315,6 +315,7 @@ fn scanned(
     let saves = Saves::Scanned {
         game,
         settings: &settings,
+        registry: &ScannedRegistry::read(game),
         compared: &compared,
     };
     state(&saves, Some(newest), base, base_backup)
@@ -348,7 +349,7 @@ fn a_scan_reads_the_states_by_the_bases_list() {
 }
 
 #[test]
-fn a_scan_reads_the_base_only_when_the_registry_and_meta_cannot_differ() {
+fn a_scan_is_not_the_base_when_the_registry_or_meta_differs() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("a.sav");
     write(&path, b"base", at(1));
@@ -612,17 +613,37 @@ fn a_failed_write_leaves_no_temp_file() {
     assert_eq!(left, 0);
 }
 
+/// The reported case: the files equal the newest backup's, but its `salvajocs.json` names no Wine
+/// prefix, so Back up finds this PC behind. The preview must say so first.
 #[test]
-fn a_scan_reads_up_to_date_with_a_newest_whose_registry_differs() {
-    // The known gap: a scan does not read the registry, so Back up decides otherwise.
+fn a_scan_of_the_newest_files_sees_another_prefix_or_registry_as_back_up_does() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("a.sav");
     write(&path, b"base", at(1));
-    let game = scan(&path);
-    let mut newest = backup("n", "there", BASE);
-    (newest.hashes.as_mut().unwrap()).registry = Some(sha256(b"registry"));
-    assert_eq!(scanned(&game, &newest, None, None), State::UpToDate);
-    assert_eq!(staged(BASE, Some(&newest), None, None), State::UnknownBase);
+    let mut game = scan(&path);
+    game.prefix_origin = Some(PrefixOrigin::Proton(70));
+    let mut ours = list_at(BASE, Some(Duration::from_secs(1)));
+    ours.meta = crate::backup::meta_sha256(&game).unwrap();
+    let base = Base::new("b".into(), Some(ours.clone()));
+    let newest = backup("n", "there", BASE);
+    let by_list = |newest: &Baseline| state(&Saves::Staged(&ours), Some(newest), Some(&base), None);
+    assert_eq!(by_list(&newest), State::Behind);
+    assert_eq!(scanned(&game, &newest, Some(&base), None), State::Behind);
+
+    let mut same_prefix = backup("n", "there", BASE);
+    let hashes = same_prefix.hashes.as_mut().unwrap();
+    hashes.meta = ours.meta.clone();
+    assert_eq!(
+        scanned(&game, &same_prefix, Some(&base), None),
+        State::UpToDate
+    );
+    let hashes = same_prefix.hashes.as_mut().unwrap();
+    hashes.registry = Some(sha256(b"registry"));
+    assert_eq!(by_list(&same_prefix), State::Behind);
+    assert_eq!(
+        scanned(&game, &same_prefix, Some(&base), None),
+        State::Behind
+    );
 }
 
 #[test]

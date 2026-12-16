@@ -8,7 +8,7 @@ use std::io;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::backup::sha256_file;
+use crate::backup::{ScannedRegistry, sha256_file};
 use crate::config::AppConfig;
 use crate::crossbuild::{self, Choice, Confidence, Family, MappingEntry, SnapshotRoot};
 use crate::layout::{
@@ -126,6 +126,8 @@ pub enum NoSkip {
     /// The newest backup is from the other build and one side has registry keys, which the
     /// preview does not compare.
     Registry,
+    /// The registry keys or the `salvajocs.json` (the save folders and the Wine prefix) differ.
+    Extras,
 }
 
 /// A newest backup of the other build as mapped onto the scan's build (ADR-0021).
@@ -285,13 +287,17 @@ impl Baseline {
     }
 
     /// Why a backup of `game`, filtered as the backup stores it ([`selection::apply`]), is made
-    /// even when its files equal this backup's; `None` when it is skipped. Mapped, the registry
-    /// is not previewed, so a skip is promised only when neither side has keys.
-    pub fn skip_blocker(&self, game: &GameScan) -> Option<NoSkip> {
+    /// even when its files equal this backup's; `None` when it is skipped. `registry` holds the
+    /// game's keys. Mapped, the registry is not previewed, so a skip is promised only when neither
+    /// side has keys.
+    pub fn skip_blocker(&self, game: &GameScan, registry: &ScannedRegistry) -> Option<NoSkip> {
         let Some(hashes) = self.compared().1 else {
             return Some(NoSkip::NoHashList);
         };
-        let mapped = self.mapped.as_ref()?;
+        let Some(mapped) = &self.mapped else {
+            let differ = registry.same_extras(game, hashes) == Some(false);
+            return differ.then_some(NoSkip::Extras);
+        };
         if !mapped.unplaced.is_empty() {
             Some(NoSkip::Unmapped)
         } else if game.registry_source.is_some() || hashes.registry.is_some() {

@@ -127,3 +127,4 @@ SHA-256 hashes, written by salvajocs itself, need nothing from rustic.
 - A game shown as unchanged can still be backed up when only its registry keys or roots changed.
   Amended by ADR-0023: or when only the Wine prefix recorded in `salvajocs.json` changed, as on
   the first backup after that field was added.
+  Amended by ADR-0035 (2026-12-16): the preview compares those too and says so.

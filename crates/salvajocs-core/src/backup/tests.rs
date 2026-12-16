@@ -720,6 +720,34 @@ fn unchanged_game_makes_no_new_snapshot() {
 }
 
 #[test]
+fn a_scanned_registry_tells_what_stage_lists() {
+    let tmp = tempfile::tempdir().unwrap();
+    let prefix = tmp.path().join("prefix");
+    user_reg(&prefix, "one");
+    let mut scan = game("Foo", vec![]);
+    // The second key is absent, as many a manifest's are.
+    scan.registry_keys = ["Foo", "Absent"]
+        .map(|key| format!("{HKCU}\\Software\\{key}"))
+        .into();
+    scan.registry_source = Some(RegistrySource::WinePrefix(prefix.clone()));
+    let staged = stage_game(&scan, &tmp.path().join("stage")).unwrap();
+    assert!(staged.registry.is_some());
+    let same = |scan: &GameScan| ScannedRegistry::read(scan).same_extras(scan, &staged);
+    assert_eq!(same(&scan), Some(true));
+
+    // Read with both keys, then backed up without the first.
+    let registry = ScannedRegistry::read(&scan);
+    let mut unticked = scan.clone();
+    unticked.registry_keys.remove(0);
+    assert_eq!(registry.same_extras(&unticked, &staged), Some(false));
+
+    user_reg(&prefix, "two");
+    assert_eq!(same(&scan), Some(false));
+    fs::remove_file(prefix.join("user.reg")).unwrap();
+    assert_eq!(same(&scan), None);
+}
+
+#[test]
 fn registry_exported_from_recorded_source() {
     let tmp = tempfile::tempdir().unwrap();
     let (first, second) = (tmp.path().join("first"), tmp.path().join("second"));

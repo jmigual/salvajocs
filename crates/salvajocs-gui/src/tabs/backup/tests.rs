@@ -6,11 +6,11 @@ use std::time::{Duration, Instant, SystemTime};
 use eframe::egui::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use salvajocs_core::backup::{BackupError, GameBackup, Stored};
+use salvajocs_core::backup::{BackupError, GameBackup, ScannedRegistry, Stored, stage_game};
 use salvajocs_core::changes::{self, Comparison, FileState, Mapped, Mapper};
 use salvajocs_core::config::{AppConfig, PasswordMode, SortKey};
 use salvajocs_core::custom_games;
-use salvajocs_core::layout::{Base, Hashes};
+use salvajocs_core::layout::{Base, Hashes, PrefixOrigin};
 use salvajocs_core::manifest::fetch::{FetchError, Freshness};
 use salvajocs_core::manifest::{CustomGame, Integration, Manifest};
 use salvajocs_core::retention::{self, Retention};
@@ -31,8 +31,8 @@ use super::preview::{
     preview_text, sentence, summary,
 };
 use super::progress::Doing;
-use super::results::{GameResult, Level, summarize};
-use super::run::{back_up, clean_up};
+use super::results::{GameResult, Level, Outcome, summarize};
+use super::run::{Does, back_up, clean_up};
 use super::unsent::conflict_lines;
 use super::*;
 use crate::state::Session;
@@ -347,8 +347,10 @@ fn forgotten_base() -> sync::Base {
 
 /// As [`compared`], with this PC's `base`, whose snapshot the repository lists at the epoch.
 fn compared_on(state: FileState, base: Option<sync::Base>) -> Preview {
-    let hashes = Hashes::from_json(br#"{"format": 1, "meta": "", "files": {}}"#);
-    let newest = changes::Baseline::new(snapshot_from("there"), Vec::new(), hashes, None);
+    // With the `salvajocs.json` of `game`, so only its file can differ.
+    let stage = tempfile::tempdir().unwrap();
+    let hashes = stage_game(&game(&[], false, 0), stage.path()).unwrap();
+    let newest = changes::Baseline::new(snapshot_from("there"), Vec::new(), Some(hashes), None);
     Ok(Some(Baseline {
         newest,
         own: false,
@@ -357,6 +359,7 @@ fn compared_on(state: FileState, base: Option<sync::Base>) -> Preview {
         base,
         base_time: Some(SystemTime::UNIX_EPOCH),
         base_backup: None,
+        registry: ScannedRegistry::default(),
     }))
 }
 
@@ -741,7 +744,9 @@ fn the_compare_line_says_how_this_pcs_saves_differ_from_the_backup() {
         line(unknown(true, counts(0, 0, 0, 0))),
         format!(
             "This PC has no sync record for this game yet. The newest backup, {date}, has this \
-             PC's name, but another PC can have the same name. Compare the files, then choose."
+             PC's name, but another PC can have the same name. The files are the same, but the \
+             registry keys or the recorded save folders differ or could not be compared. Compare \
+             the files, then choose."
         )
     );
 }
@@ -1813,6 +1818,55 @@ fn saves_this_pc_has_not_changed_since_a_newer_backup_elsewhere_are_behind() {
     assert!(text.ends_with(". Click to compare"), "{text}");
     assert_eq!(shown.count, Some(1));
     assert!(shown.read_base, "a base without a list needs its backup");
+}
+
+/// The reported case: the files equal the newest backup's, which names no Wine prefix as this PC's
+/// base does, and the list said up to date while Back up said behind.
+#[test]
+fn the_list_says_behind_when_back_up_does_although_the_files_are_the_same() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = shared_storage(dir.path());
+    let without = saved_game(dir.path(), "Game", "a");
+    let mut game = without.clone();
+    game.prefix_origin = Some(PrefixOrigin::Proton(70));
+    let (manifest, config, env) = no_mapping();
+    let mapper = Mapper::new(&manifest, &config, &env);
+    let run = |game: &GameScan, bases: &str| {
+        let mut result = None;
+        let games = std::slice::from_ref(game);
+        back_up(
+            &storage,
+            games,
+            &dir.path().join("stage"),
+            &mapper,
+            (&dir.path().join(bases), "repo"),
+            &BTreeSet::new(),
+            |does| {
+                if let Does::Finish(done) = does {
+                    result = Some(done.outcome);
+                }
+            },
+        )
+        .unwrap();
+        result.unwrap()
+    };
+    assert_eq!(run(&game, "here"), Outcome::Saved);
+    std::fs::create_dir(dir.path().join("there")).unwrap();
+    let copied = ["here", "there"].map(|pc| dir.path().join(pc).join("sync-base.json"));
+    std::fs::copy(&copied[0], &copied[1]).unwrap();
+    assert_eq!(run(&without, "there"), Outcome::Saved);
+
+    let games = std::slice::from_ref(&game);
+    let bases = dir.path().join("here");
+    let previews = preview(&storage, games, &mapper, (&bases, "repo"), |_| {}).unwrap();
+    let Header::Compare { glyph, line, .. } =
+        header_of(&game, Some(&previews[0]), &GameSettings::default())
+    else {
+        panic!("the game waits for a choice");
+    };
+    assert_eq!(glyph, icons::ARROW_DOWN);
+    assert!(line.contains("The files are the same, but "), "{line}");
+    assert!(matches!(run(&game, "here"), Outcome::Behind { .. }));
 }
 
 #[test]
