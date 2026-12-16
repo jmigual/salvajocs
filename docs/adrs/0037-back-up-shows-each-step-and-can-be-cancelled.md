@@ -1,6 +1,6 @@
 # ADR-0037: Back up shows each step and can be cancelled
 
-**Status:** Proposed
+**Status:** Accepted (the user's OK, 2026-12-16)
 **Date:** 2026-12-16
 **Amends:** ADR-0010 (progress of a backup run)
 
