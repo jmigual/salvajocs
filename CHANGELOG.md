@@ -6,6 +6,11 @@ All notable changes to salvajocs. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The last step of a game's backup adds up its uploads, such as "uploaded 20.0 MiB of 20.5 MiB".
+  Before, it showed only the running upload, so the size dropped when a small one followed.
+
 ## [0.12.0] - 2026-12-16
 
 Upgrade salvajocs on all your PCs: a PC on 0.11.0 still shows a game as behind when only its save

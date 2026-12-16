@@ -36,6 +36,7 @@ struct Work {
     read: u64,
     total: u64,
     uploading: u64,
+    uploaded: u64,
     moved: Instant,
 }
 
@@ -45,6 +46,7 @@ impl Default for Work {
             read: 0,
             total: 0,
             uploading: 0,
+            uploaded: 0,
             moved: Instant::now(),
         }
     }
@@ -60,17 +62,20 @@ pub struct Activity {
     pub total: u64,
     /// The bytes of the uploads the repository has not confirmed yet.
     pub uploading: u64,
+    /// The bytes of the uploads the repository confirmed for the game being stored.
+    pub uploaded: u64,
     /// How long ago the work last moved on.
     pub idle: Duration,
 }
 
 impl Activity {
-    /// An activity of these figures.
+    /// An activity of these figures, with nothing uploaded yet.
     pub fn new(read: u64, total: u64, uploading: u64, idle: Duration) -> Self {
         Self {
             read,
             total,
             uploading,
+            uploaded: 0,
             idle,
         }
     }
@@ -106,6 +111,7 @@ impl Monitor {
             read: work.read,
             total: work.total,
             uploading: work.uploading,
+            uploaded: work.uploaded,
             idle: work.moved.elapsed(),
         }
     }
@@ -118,7 +124,7 @@ impl Monitor {
     /// Starts counting the bytes of another game.
     pub(crate) fn next_game(&self) {
         let mut work = self.work();
-        (work.read, work.total) = (0, 0);
+        (work.read, work.total, work.uploaded) = (0, 0, 0);
         work.moved = Instant::now();
     }
 
@@ -150,6 +156,9 @@ impl Monitor {
         };
         let mut work = self.work();
         work.uploading -= upload;
+        if result.is_ok() {
+            work.uploaded += upload;
+        }
         work.moved = Instant::now();
         result
     }

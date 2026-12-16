@@ -128,8 +128,14 @@ fn amount(activity: &Activity) -> Option<String> {
         return None;
     }
     // Everything is read before the last upload ends, so the bytes read would look finished.
-    if activity.read >= activity.total && activity.uploading > 0 {
-        return Some(format!("uploading {}", format_size(activity.uploading)));
+    // The uploads are added up, as a small one often follows a large one.
+    let sent = activity.uploaded + activity.uploading;
+    if activity.read >= activity.total && sent > 0 {
+        let sent = format_size(sent);
+        return Some(match activity.uploaded {
+            0 => format!("uploading {sent}"),
+            uploaded => format!("uploaded {} of {sent}", format_size(uploaded)),
+        });
     }
     let (read, total) = (format_size(activity.read), format_size(activity.total));
     Some(format!("{read} of {total}"))

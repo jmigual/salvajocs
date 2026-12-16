@@ -89,7 +89,21 @@ fn cancelling_gives_up_a_data_upload_the_server_never_answers() {
     monitor.cancel();
 
     assert!(upload.join().unwrap().is_err());
-    assert_eq!(monitor.activity().uploading, 0);
+    let activity = monitor.activity();
+    assert_eq!((activity.uploading, activity.uploaded), (0, 0));
+}
+
+#[test]
+fn confirmed_uploads_add_up_until_the_next_game() {
+    let (backend, monitor, _has_started, answer) = silent();
+    for uploaded in [5, 10] {
+        answer.send(()).unwrap();
+        write(&backend, FileType::Pack).join().unwrap().unwrap();
+        let activity = monitor.activity();
+        assert_eq!((activity.uploading, activity.uploaded), (0, uploaded));
+    }
+    monitor.next_game();
+    assert_eq!(monitor.activity().uploaded, 0);
 }
 
 #[test]

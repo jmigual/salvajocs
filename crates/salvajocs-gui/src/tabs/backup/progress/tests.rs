@@ -41,18 +41,19 @@ fn each_waiting_game_says_what_is_done_with_it() {
 
 #[test]
 fn the_amount_turns_to_the_upload_once_everything_is_read() {
-    let amount = |read, total, uploading| {
-        amount(&Activity::new(
-            read * MIB,
-            total * MIB,
-            uploading * MIB,
-            Duration::ZERO,
-        ))
+    let amount = |read, total, uploading, uploaded| {
+        let mut activity = Activity::new(read * MIB, total * MIB, uploading * MIB, Duration::ZERO);
+        activity.uploaded = uploaded * MIB;
+        amount(&activity)
     };
-    assert_eq!(amount(0, 0, 0), None);
-    assert_eq!(amount(12, 40, 8).as_deref(), Some("12.0 MiB of 40.0 MiB"));
-    assert_eq!(amount(40, 40, 32).as_deref(), Some("uploading 32.0 MiB"));
-    assert_eq!(amount(40, 40, 0).as_deref(), Some("40.0 MiB of 40.0 MiB"));
+    let is = |amount: Option<String>, line| assert_eq!(amount.as_deref(), Some(line));
+    assert_eq!(amount(0, 0, 0, 0), None);
+    is(amount(12, 40, 8, 2), "12.0 MiB of 40.0 MiB");
+    is(amount(40, 40, 0, 0), "40.0 MiB of 40.0 MiB");
+    is(amount(40, 40, 32, 0), "uploading 32.0 MiB");
+    is(amount(40, 40, 2, 32), "uploaded 32.0 MiB of 34.0 MiB");
+    // Between two uploads.
+    is(amount(40, 40, 0, 34), "uploaded 34.0 MiB of 34.0 MiB");
 }
 
 #[test]

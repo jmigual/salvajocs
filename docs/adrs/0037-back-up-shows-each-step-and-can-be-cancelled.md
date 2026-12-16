@@ -55,4 +55,5 @@ app.
   restore. A dead connection ends sooner: the HTTP client checks it.
 - Each request of a backup run takes a thread while it runs.
 - The bytes shown are those read from the staged files, which the upload trails. Once all are read,
-  the line shows what is still uploading.
+  the line shows the game's confirmed uploads, out of those started. rustic does not tell what
+  follows, so that total can grow a little.

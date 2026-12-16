@@ -345,7 +345,8 @@ Each line starts with the game's title and a colon, such as `Game: backed up`.
 While the backup runs, the heading is **This backup**, and the games that are not done are listed
 too: `waiting`, `comparing with its newest backup` or `backing up`. Every game is compared before
 the first one is saved. The amount shown while a game is saved is what was read of its files; once
-all of it is read, the line shows how much is still uploading.
+all of it is read, the line shows the upload, such as `uploaded 20.0 MiB of 20.5 MiB`. The second
+number can still grow, because small files that describe the backup are sent last.
 
 For a repository on a server, the bar also shows the upload speed, from 5 seconds into an upload.
 Below 2 Mbit/s the app asks once per backup: **Keep waiting** or **Stop the backup**. The backup
