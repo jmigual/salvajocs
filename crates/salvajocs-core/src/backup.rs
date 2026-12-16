@@ -186,20 +186,6 @@ fn stage_watched(
     Ok(hashes)
 }
 
-/// The SHA-256 of the `salvajocs.json` [`stage`] writes for `game`; `None` when
-/// `game.unreadable` is not empty, since `stage` then keeps the staged meta's roots and prefix.
-pub(crate) fn meta_sha256(game: &GameScan) -> Option<String> {
-    let meta = SnapshotMeta {
-        format: SNAPSHOT_FORMAT,
-        title: game.title.clone(),
-        roots: game.roots.clone(),
-        prefix: game.prefix_origin.clone(),
-    };
-    game.unreadable
-        .is_empty()
-        .then(|| sha256_bytes(&json(&meta)))
-}
-
 /// The staged `hashes.json`; `None` when there is none or it cannot be parsed, so every file
 /// not copied this run is read again.
 fn staged_hashes(hashes_file: &Path) -> Result<Option<Hashes>, BackupError> {
@@ -746,16 +732,17 @@ impl ScannedRegistry {
     }
 
     /// Whether a backup of `game`, filtered as the backup stores it, would stage the
-    /// `salvajocs.json` and `registry.json` that `list` hashes; `None` when that is unknown, as
-    /// some path or key of the game could not be read.
-    pub(crate) fn same_extras(&self, game: &GameScan, list: &Hashes) -> Option<bool> {
-        let meta = meta_sha256(game).map(|meta| meta == list.meta);
-        let registry = self.sha256(game).map(|registry| registry == list.registry);
-        match (meta, registry) {
-            (Some(false), _) | (_, Some(false)) => Some(false),
-            (Some(true), Some(true)) => Some(true),
-            _ => None,
+    /// `registry.json` that `list` hashes; `None` when that is unknown, as some path or key of the
+    /// game could not be read.
+    pub(crate) fn same_registry(&self, game: &GameScan, list: &Hashes) -> Option<bool> {
+        let registry = self.sha256(game)?;
+        let same = registry == list.registry;
+        // With unreadable paths, `stage` keeps files and keys staged before, which only differ
+        // for sure when it writes other keys.
+        if !game.unreadable.is_empty() && (same || registry.is_none()) {
+            return None;
         }
+        Some(same)
     }
 
     /// The SHA-256 of the `registry.json` [`stage`] writes for `game`, the inner `None` when it

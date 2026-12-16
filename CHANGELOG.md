@@ -20,11 +20,14 @@ All notable changes to salvajocs. The format follows
 
 - One request to a server may take 1 hour instead of 10 minutes, so a slow upload is no longer cut
   off and started again. `timeout` in the Advanced options still overrides it.
+- A game is up to date when its files and registry keys equal those of the newest backup, also when
+  its save folders or Wine prefix differ. Two PCs with the same saves in other Wine prefixes no
+  longer show each other as behind. A change of only the folder or the prefix makes no backup.
 
 ### Fixed
 
 - The Backup tab no longer shows a game as up to date when Back up then says it is behind. The
-  list now also compares the registry keys and the recorded save folders, as Back up does.
+  list now also compares the registry keys, as Back up does.
 
 ## [0.11.0] - 2026-11-29
 

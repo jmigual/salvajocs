@@ -506,9 +506,9 @@ pub(super) fn sentence(next: &Next<'_>) -> String {
                      will be made, as that backup is from the other build and the registry keys \
                      are not compared"
                 ),
-                Some(NoSkip::Extras) => format!(
+                Some(NoSkip::RegistryDiffers) => format!(
                     "No changes to the files since the backup from {host}, {date}, but a backup \
-                     will be made, as the registry keys or the recorded save folders differ"
+                     will be made, as the registry keys differ"
                 ),
                 Some(NoSkip::Unmapped) => format!(
                     "{same}, but a backup will be made, as some of its files have no place here"
@@ -564,8 +564,7 @@ pub(super) fn sentence(next: &Next<'_>) -> String {
 /// so something else does, or is unknown.
 fn differences(counts: &Counts, backup: &str) -> String {
     if *counts == Counts::default() {
-        return "The files are the same, but the registry keys or the recorded save folders \
-                differ or could not be compared."
+        return "The files are the same, but the registry keys differ or could not be compared."
             .to_owned();
     }
     let files = |count| crate::tabs::count(count, "file");

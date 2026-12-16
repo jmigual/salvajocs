@@ -2,6 +2,8 @@
 
 **Status:** Accepted
 **Date:** 2026-11-20
+**Amended:** 2026-12-16 (ADR-0035, the user's OK): skip rule (B) leaves the prefix out, so a change of
+only the prefix makes no backup and PCs with the same saves in other prefixes are in sync.
 
 ## Context
 

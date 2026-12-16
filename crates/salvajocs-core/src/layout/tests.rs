@@ -765,13 +765,15 @@ fn hash_lists_compare_content_but_not_mtimes() {
             registry: Some("registry".into()),
             ..list.clone()
         },
-        Hashes {
-            meta: "other".into(),
-            ..list.clone()
-        },
     ] {
         assert!(!list.same_content(&other), "{other:?}");
     }
+    // Another Wine prefix or save folder is no other save.
+    let elsewhere = Hashes {
+        meta: "other".into(),
+        ..list.clone()
+    };
+    assert!(list.same_content(&elsewhere));
 }
 
 #[test]

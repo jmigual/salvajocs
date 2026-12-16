@@ -778,7 +778,7 @@ fn mapped_baseline(files: &[(&str, &[u8])], unplaced: &[&str], registry: Option<
 }
 
 #[test]
-fn mapped_same_content_ignores_salvajocs_json_but_not_the_registry() {
+fn same_content_ignores_salvajocs_json_but_not_the_registry() {
     let files: &[(&str, &[u8])] = &[("Home/g/a.sav", b"save")];
     let baseline = mapped_baseline(files, &[], None);
     assert!(baseline.same_content(&staged(files, None)));
@@ -788,10 +788,11 @@ fn mapped_same_content_ignores_salvajocs_json_but_not_the_registry() {
     let with_keys = mapped_baseline(files, &[], Some("keys"));
     assert!(with_keys.same_content(&staged(files, Some("keys"))));
     assert!(!with_keys.same_content(&staged(files, None)));
-    // Unmapped, `salvajocs.json` still counts.
+    // The same of a backup of this build.
     let mut same_build = baseline.clone();
     same_build.mapped = None;
-    assert!(!same_build.same_content(&staged(files, None)));
+    assert!(same_build.same_content(&staged(files, None)));
+    assert!(!same_build.same_content(&staged(files, Some("keys"))));
 }
 
 #[test]
@@ -861,16 +862,20 @@ fn skip_blocker_says_registry_when_either_side_has_keys() {
     settings.registry.insert(key.into(), false);
     let applied = selection::apply(&game, &settings).unwrap();
     assert_eq!(baseline.skip_blocker(&applied, &registry), None);
-    // Of the same build, `salvajocs.json` and the keys count too.
+    // Of the same build, the keys are compared; those that could not be read block nothing.
     let mut same_build = baseline.clone();
     same_build.mapped = None;
+    let keyless = GameScan {
+        registry_keys: Vec::new(),
+        registry_source: None,
+        ..game.clone()
+    };
+    assert_eq!(same_build.skip_blocker(&keyless, &registry), None);
+    (same_build.hashes.as_mut().unwrap()).registry = Some("keys".into());
     assert_eq!(
-        same_build.skip_blocker(&game, &registry),
-        Some(NoSkip::Extras)
+        same_build.skip_blocker(&keyless, &registry),
+        Some(NoSkip::RegistryDiffers)
     );
-    let hashes = same_build.hashes.as_mut().unwrap();
-    hashes.meta = crate::backup::meta_sha256(&game).unwrap();
-    assert_eq!(same_build.skip_blocker(&game, &registry), None);
     same_build.hashes = None;
     assert_eq!(
         same_build.skip_blocker(&game, &registry),

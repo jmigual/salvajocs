@@ -69,6 +69,7 @@ SHA-256 hashes, written by salvajocs itself, need nothing from rustic.
     called; never a tree id compare, since tree ids differ across machines.
     Amended by ADR-0021: a newest snapshot of the other build is compared through the folder
     pairs, without `salvajocs.json`.
+    Amended by ADR-0035 (2026-12-16): `salvajocs.json` is never compared.
     Amended by ADR-0035: (A) only for the pre-restore safety backup; (B) is "up to date", and a
     game that differs is stored only when ahead of this PC's base, never when behind, and asked
     about when changed on both.
@@ -127,4 +128,5 @@ SHA-256 hashes, written by salvajocs itself, need nothing from rustic.
 - A game shown as unchanged can still be backed up when only its registry keys or roots changed.
   Amended by ADR-0023: or when only the Wine prefix recorded in `salvajocs.json` changed, as on
   the first backup after that field was added.
-  Amended by ADR-0035 (2026-12-16): the preview compares those too and says so.
+  Amended by ADR-0035 (2026-12-16): the preview compares the registry keys too and says so; a
+  change of only the roots or the prefix makes no backup.

@@ -275,11 +275,11 @@ impl Saves<'_> {
             } => {
                 let (listing, hashes) = backup.compared();
                 let comparison = changes::compare_game(game, listing, hashes);
-                // Mapped, `skip_blocker` already refuses the registry and the meta is not compared.
+                // Mapped, `skip_blocker` already refuses the registry.
                 unchanged(game, settings, registry, &comparison, backup)
                     && (backup.mapped.is_some()
                         || (backup.hashes.as_ref())
-                            .is_some_and(|list| same_extras(game, settings, registry, list)))
+                            .is_some_and(|list| same_registry(game, settings, registry, list)))
             }
         }
     }
@@ -296,23 +296,23 @@ impl Saves<'_> {
             } => {
                 let comparison = changes::compare_game(game, &listing_of(list), Some(list));
                 changes::counts(game, &comparison, settings) == Some(Counts::default())
-                    && same_extras(game, settings, registry, list)
+                    && same_registry(game, settings, registry, list)
             }
         }
     }
 }
 
 /// Whether a backup of `game`, whose keys are `registry`, by `settings` would surely stage the
-/// `salvajocs.json` and `registry.json` that `list` hashes: a scan that finds `list`'s files is
-/// then equal by [`Hashes::same_content`] too.
-fn same_extras(
+/// `registry.json` that `list` hashes: a scan that finds `list`'s files is then equal by
+/// [`Hashes::same_content`] too.
+fn same_registry(
     game: &GameScan,
     settings: &GameSettings,
     registry: &ScannedRegistry,
     list: &Hashes,
 ) -> bool {
     selection::apply(game, settings)
-        .is_some_and(|applied| registry.same_extras(&applied, list) == Some(true))
+        .is_some_and(|applied| registry.same_registry(&applied, list) == Some(true))
 }
 
 /// Whether `comparison` of `game` with `backup` finds nothing that a backup by `settings` would

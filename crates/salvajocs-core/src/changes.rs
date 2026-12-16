@@ -126,8 +126,8 @@ pub enum NoSkip {
     /// The newest backup is from the other build and one side has registry keys, which the
     /// preview does not compare.
     Registry,
-    /// The registry keys or the `salvajocs.json` (the save folders and the Wine prefix) differ.
-    Extras,
+    /// The registry keys differ.
+    RegistryDiffers,
 }
 
 /// A newest backup of the other build as mapped onto the scan's build (ADR-0021).
@@ -250,8 +250,7 @@ impl Baseline {
 
     /// Whether the staged hash list `staged` holds the same content as this backup, so no
     /// backup is made (ADR-0018). Mapped, every file must be placed, the registry hashes equal
-    /// and the files equal by mapped key, size and hash; `salvajocs.json` is not compared, as
-    /// its roots differ across builds (ADR-0021).
+    /// and the files equal by mapped key, size and hash (ADR-0021).
     pub fn same_content(&self, staged: &Hashes) -> bool {
         let Some(mapped) = &self.mapped else {
             return (self.hashes.as_ref()).is_some_and(|hashes| staged.same_content(hashes));
@@ -295,8 +294,8 @@ impl Baseline {
             return Some(NoSkip::NoHashList);
         };
         let Some(mapped) = &self.mapped else {
-            let differ = registry.same_extras(game, hashes) == Some(false);
-            return differ.then_some(NoSkip::Extras);
+            let differ = registry.same_registry(game, hashes) == Some(false);
+            return differ.then_some(NoSkip::RegistryDiffers);
         };
         if !mapped.unplaced.is_empty() {
             Some(NoSkip::Unmapped)

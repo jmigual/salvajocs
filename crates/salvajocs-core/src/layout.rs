@@ -834,11 +834,11 @@ impl Hashes {
             .filter(|hashes: &Self| hashes.format <= HASHES_FORMAT)
     }
 
-    /// Whether both lists describe the same content: the same `salvajocs.json` and
-    /// `registry.json`, and the same files with the same sizes and hashes. Mtimes are ignored.
+    /// Whether both lists describe the same saves: the same `registry.json`, and the same files
+    /// with the same sizes and hashes. Mtimes are ignored, and so is `salvajocs.json`: PCs with
+    /// the same saves in other save folders or Wine prefixes are in sync (ADR-0035).
     pub fn same_content(&self, other: &Hashes) -> bool {
-        self.meta == other.meta
-            && self.registry == other.registry
+        self.registry == other.registry
             && self.files.len() == other.files.len()
             && (self.files.iter().zip(&other.files)).all(|((path, a), (other_path, b))| {
                 path == other_path && a.sha256 == b.sha256 && a.size == b.size

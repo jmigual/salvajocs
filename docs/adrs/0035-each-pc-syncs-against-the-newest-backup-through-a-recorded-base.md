@@ -6,8 +6,9 @@
 the base reads Up to date, not Ahead (ADR-0036).
 **Amended:** 2026-11-26 (the user's request): Back up no longer asks. A game behind, changed on
 both or of unknown base waits for a choice: unticked, with a compare window that holds it.
-**Amended:** 2026-12-16: the preview compares the registry keys and `salvajocs.json` too, so it no
-longer reads up to date for a game Back up finds behind.
+**Amended:** 2026-12-16 (the user's OK): saves are equal when the files and the registry keys are;
+`salvajocs.json` (the save folders and the Wine prefix) is no longer compared. The preview compares
+the registry keys too, so it no longer reads up to date for a game Back up finds behind.
 
 ## Context
 
@@ -54,9 +55,13 @@ parallel branch.
   compared as N; a base without a list whose snapshot is gone is not equal. A newest that Back
   up cannot read counts as one without a list, and a base snapshot it cannot read as gone: Back
   up cannot confirm an equality then, so the game waits (or is stored, when ahead); nothing is
-  lost. The preview reads the registry keys too and works out the `salvajocs.json` Back up would
-  stage (`backup::ScannedRegistry`; amended 2026-12-16), so it compares what Back up compares.
-  What it cannot read is unknown: it makes L neither differ from N nor equal B.
+  lost. The preview reads the registry keys too (`backup::ScannedRegistry`; amended 2026-12-16),
+  so it compares what Back up compares. What it cannot read is unknown: it makes L neither differ
+  from N nor equal B.
+- **`salvajocs.json` is not compared** (2026-12-16, the user's OK). It describes where a PC keeps
+  the saves, not the saves. Comparing it made a PC read behind a backup with the same files when
+  the two PCs use other Wine prefixes, or when the backup was made before 0.8.0 recorded them; and
+  each PC's own backup then put the other behind in turn.
 - **One pure function decides**: `sync::state(saves, newest, base, base_backup)` in
   `core::sync`, called by the preview (`Saves::Scanned`) and by `backup_games`
   (`Saves::Staged`), with the same rules. The two can differ when the saves changed in between,
@@ -189,8 +194,11 @@ parallel branch.
 - `secret_scope()` also holds non-secret option values of the repository, so editing one of
   them keys every base anew: each game falls back to its seed, which waits rather than stores.
 - A game whose files equal the newest backup's can still wait for a choice, as only its registry
-  keys or its `salvajocs.json` (a new prefix or root) differ. The compare window says so.
-- When some paths of a game could not be read, the preview cannot predict its `salvajocs.json`,
+  keys differ. The compare window says so.
+- A new save folder or Wine prefix is recorded only by the next backup that stores changed saves.
+  Until then the newest backup names the older one, or another PC's, and a restore that finds no
+  prefix of its own looks for that one (ADR-0023).
+- When some paths of a game could not be read, the preview cannot predict what Back up stages,
   so the list may show it changed on both while Back up decides behind from the staged list.
   With consent core stores it either way (behind, changed on both and unknown base all store
   with consent); without it, its result line is hidden as for any game that waited.

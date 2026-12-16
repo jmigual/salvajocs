@@ -31,7 +31,7 @@ fn sha256(bytes: &[u8]) -> String {
 fn list_at(files: Files, modified: Option<Duration>) -> Hashes {
     Hashes {
         format: HASHES_FORMAT,
-        meta: crate::backup::meta_sha256(&bare_scan()).unwrap(),
+        meta: "meta".into(),
         registry: None,
         files: (files.iter())
             .map(|(key, bytes)| {
@@ -349,7 +349,7 @@ fn a_scan_reads_the_states_by_the_bases_list() {
 }
 
 #[test]
-fn a_scan_is_not_the_base_when_the_registry_or_meta_differs() {
+fn a_scan_is_not_the_base_when_the_registry_differs() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("a.sav");
     write(&path, b"base", at(1));
@@ -385,17 +385,14 @@ fn a_scan_is_not_the_base_when_the_registry_or_meta_differs() {
         State::ChangedOnBoth
     );
 
-    // Another prefix stages another `salvajocs.json`.
+    // Another prefix alone is still the base.
     let mut game = game;
     game.prefix_origin = Some(PrefixOrigin::Proton(70));
     let base = Base::new(
         "b".into(),
         Some(list_at(BASE, Some(Duration::from_secs(1)))),
     );
-    assert_eq!(
-        scanned(&game, &newest, Some(&base), None),
-        State::ChangedOnBoth
-    );
+    assert_eq!(scanned(&game, &newest, Some(&base), None), State::Behind);
 }
 
 #[test]
@@ -613,37 +610,38 @@ fn a_failed_write_leaves_no_temp_file() {
     assert_eq!(left, 0);
 }
 
-/// The reported case: the files equal the newest backup's, but its `salvajocs.json` names no Wine
-/// prefix, so Back up finds this PC behind. The preview must say so first.
+/// The files equal the newest backup's and its registry keys do not, so Back up finds this PC
+/// behind. The preview must say so first.
 #[test]
-fn a_scan_of_the_newest_files_sees_another_prefix_or_registry_as_back_up_does() {
+fn a_scan_of_the_newest_files_sees_another_registry_as_back_up_does() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("a.sav");
+    write(&path, b"base", at(1));
+    let game = scan(&path);
+    let ours = list_at(BASE, Some(Duration::from_secs(1)));
+    let base = Base::new("b".into(), Some(ours.clone()));
+    let mut newest = backup("n", "there", BASE);
+    newest.hashes.as_mut().unwrap().registry = Some(sha256(b"registry"));
+    let staged = state(&Saves::Staged(&ours), Some(&newest), Some(&base), None);
+    assert_eq!(staged, State::Behind);
+    assert_eq!(scanned(&game, &newest, Some(&base), None), State::Behind);
+}
+
+/// The reported case: another PC's newest backup holds the same saves and names another prefix.
+#[test]
+fn another_prefix_or_save_folder_alone_is_up_to_date() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("a.sav");
     write(&path, b"base", at(1));
     let mut game = scan(&path);
     game.prefix_origin = Some(PrefixOrigin::Proton(70));
     let mut ours = list_at(BASE, Some(Duration::from_secs(1)));
-    ours.meta = crate::backup::meta_sha256(&game).unwrap();
+    ours.meta = "ours".into();
     let base = Base::new("b".into(), Some(ours.clone()));
     let newest = backup("n", "there", BASE);
-    let by_list = |newest: &Baseline| state(&Saves::Staged(&ours), Some(newest), Some(&base), None);
-    assert_eq!(by_list(&newest), State::Behind);
-    assert_eq!(scanned(&game, &newest, Some(&base), None), State::Behind);
-
-    let mut same_prefix = backup("n", "there", BASE);
-    let hashes = same_prefix.hashes.as_mut().unwrap();
-    hashes.meta = ours.meta.clone();
-    assert_eq!(
-        scanned(&game, &same_prefix, Some(&base), None),
-        State::UpToDate
-    );
-    let hashes = same_prefix.hashes.as_mut().unwrap();
-    hashes.registry = Some(sha256(b"registry"));
-    assert_eq!(by_list(&same_prefix), State::Behind);
-    assert_eq!(
-        scanned(&game, &same_prefix, Some(&base), None),
-        State::Behind
-    );
+    let staged = state(&Saves::Staged(&ours), Some(&newest), Some(&base), None);
+    assert_eq!(staged, State::UpToDate);
+    assert_eq!(scanned(&game, &newest, Some(&base), None), State::UpToDate);
 }
 
 #[test]

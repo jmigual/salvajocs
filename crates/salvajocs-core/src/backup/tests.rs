@@ -370,18 +370,6 @@ fn restage_keeps_recorded_roots_when_source_unreadable() {
     ));
 }
 
-#[test]
-fn meta_sha256_is_the_hash_stage_lists_unless_a_path_was_unreadable() {
-    let tmp = tempfile::tempdir().unwrap();
-    let mut scan = game("Foo", vec![]);
-    scan.roots = vec![(Base::WinAppData, "A".to_string())];
-    scan.prefix_origin = Some(PrefixOrigin::Proton(70));
-    let staged = stage(&scan, &RegistryExport::default(), tmp.path()).unwrap();
-    assert_eq!(meta_sha256(&scan), Some(staged.meta));
-    scan.unreadable = vec![tmp.path().join("B")];
-    assert_eq!(meta_sha256(&scan), None);
-}
-
 fn init_repo(root: &Path) -> Storage {
     let location = RepoLocation {
         repository: root.join("repo").to_str().unwrap().into(),
@@ -732,14 +720,21 @@ fn a_scanned_registry_tells_what_stage_lists() {
     scan.registry_source = Some(RegistrySource::WinePrefix(prefix.clone()));
     let staged = stage_game(&scan, &tmp.path().join("stage")).unwrap();
     assert!(staged.registry.is_some());
-    let same = |scan: &GameScan| ScannedRegistry::read(scan).same_extras(scan, &staged);
+    let same = |scan: &GameScan| ScannedRegistry::read(scan).same_registry(scan, &staged);
     assert_eq!(same(&scan), Some(true));
 
     // Read with both keys, then backed up without the first.
     let registry = ScannedRegistry::read(&scan);
     let mut unticked = scan.clone();
     unticked.registry_keys.remove(0);
-    assert_eq!(registry.same_extras(&unticked, &staged), Some(false));
+    assert_eq!(registry.same_registry(&unticked, &staged), Some(false));
+
+    // With unreadable paths, the stage may keep more than the scan found.
+    let mut partly = scan.clone();
+    partly.unreadable = vec![tmp.path().join("B")];
+    assert_eq!(same(&partly), None);
+    partly.registry_source = None;
+    assert_eq!(same(&partly), None);
 
     user_reg(&prefix, "two");
     assert_eq!(same(&scan), Some(false));
@@ -1015,17 +1010,21 @@ fn a_hash_list_that_disagrees_with_its_snapshot_is_never_the_same() {
 }
 
 #[test]
-fn other_roots_with_the_same_files_are_not_the_same() {
+fn other_roots_with_the_same_files_are_up_to_date() {
     let tmp = tempfile::tempdir().unwrap();
     let mut here = init_repo(tmp.path());
     let mut there = open_as(tmp.path(), "there");
     let mine = [game_with_save(tmp.path(), "Foo", "foo")];
     let mut theirs = mine.clone();
     theirs[0].roots = vec![(Base::WinAppData, "Game".into())];
-    stored(&mut there, tmp.path(), "there", &theirs, Some(&mapper()));
+    let Stored::New(newest) = stored(&mut there, tmp.path(), "there", &theirs, Some(&mapper()))
+    else {
+        panic!("the first backup is written");
+    };
 
     let outcome = stored(&mut here, tmp.path(), "here", &mine, Some(&mapper()));
-    assert!(matches!(outcome, Stored::UnknownBase { .. }), "{outcome:?}");
+    let elsewhere = Some(newest);
+    assert_eq!(outcome, Stored::UpToDate { elsewhere });
 }
 
 /// `game_with_save` of `title`, found in the bottle `bottle`.
@@ -1048,37 +1047,23 @@ fn unchanged_game_from_the_same_prefix_is_skipped() {
 }
 
 #[test]
-fn meta_gaining_a_prefix_backs_up_once() {
-    let tmp = tempfile::tempdir().unwrap();
-    let mut storage = init_repo(tmp.path());
-    // Staged and stored by a version that records no prefix.
-    let old = [game_with_save(tmp.path(), "Foo", "foo")];
-    stored(&mut storage, tmp.path(), "stage", &old, Some(&mapper()));
-    let games = [in_bottle(tmp.path(), "Foo", "Generic-Game")];
-
-    let first = stored(&mut storage, tmp.path(), "stage", &games, Some(&mapper()));
-    assert!(matches!(first, Stored::New(_)), "{first:?}");
-    let second = stored(&mut storage, tmp.path(), "stage", &games, Some(&mapper()));
-    assert_eq!(second, Stored::UpToDate { elsewhere: None });
-}
-
-#[test]
-fn same_as_newest_needs_the_same_prefix() {
+fn the_same_saves_in_another_prefix_are_up_to_date() {
     let tmp = tempfile::tempdir().unwrap();
     let mut here = init_repo(tmp.path());
     let mut there = open_as(tmp.path(), "there");
-    let theirs = [in_bottle(tmp.path(), "Foo", "Generic-Game")];
+    // Stored by a version that records no prefix.
+    let theirs = [game_with_save(tmp.path(), "Foo", "foo")];
     let Stored::New(newest) = stored(&mut there, tmp.path(), "there", &theirs, Some(&mapper()))
     else {
         panic!("the first backup is written");
     };
 
-    let same = stored(&mut here, tmp.path(), "here", &theirs, Some(&mapper()));
-    let elsewhere = Some(newest);
-    assert_eq!(same, Stored::UpToDate { elsewhere });
-    let mine = [in_bottle(tmp.path(), "Foo", "Other")];
-    let other = stored(&mut here, tmp.path(), "here", &mine, Some(&mapper()));
-    assert!(matches!(other, Stored::New(_)), "{other:?}");
+    for bottle in ["Generic-Game", "Other"] {
+        let mine = [in_bottle(tmp.path(), "Foo", bottle)];
+        let same = stored(&mut here, tmp.path(), "here", &mine, Some(&mapper()));
+        let elsewhere = Some(newest.clone());
+        assert_eq!(same, Stored::UpToDate { elsewhere });
+    }
 }
 
 #[test]
@@ -1574,7 +1559,6 @@ fn stage_records_the_selection_in_hashes() {
     assert!(other.selection.is_empty());
     assert_eq!(listed.meta, other.meta);
     assert!(listed.same_content(&other));
-    assert_eq!(meta_sha256(&unticked), meta_sha256(&plain));
 }
 
 #[test]
