@@ -11,6 +11,7 @@ rust-version.workspace = true
 # come with the epaint_default_fonts dependency; the metainfo license covers the whole binary.
 license = "MIT AND OFL-1.1"
 repository.workspace = true
+exclude = ["AGENTS.md", "CLAUDE.md"]
 
 [lib]
 name = "salvajocs_gui"

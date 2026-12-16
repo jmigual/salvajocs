@@ -14,6 +14,7 @@ between Linux and Windows. Rust workspace, egui app.
 | Release | `docs/guide/releasing.md` |
 | Change CI or the packages | `.github/workflows/`, `packaging/` |
 
+Each crate has its own `AGENTS.md` with its modules, their ADRs and its tests.
 `docs/archive/` is history. Do not work from it.
 
 ## Checks
