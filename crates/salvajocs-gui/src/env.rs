@@ -2,6 +2,7 @@
 //! download and the update check. Tests substitute their own so nothing touches the real keyring
 //! or the network.
 
+use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -15,6 +16,7 @@ use salvajocs_core::prefix;
 use salvajocs_core::scan::Environment;
 use salvajocs_core::secret::{self, SecretError, SecretKey};
 use salvajocs_core::update::{self, Release, UpdateError};
+use salvajocs_core::uplink;
 
 /// The credential store of one repository scope (`AppConfig::secret_scope`).
 pub trait SecretStore: Send + Sync {
@@ -146,6 +148,8 @@ pub struct Env {
     pub pick_folder: Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>,
     /// Shows a folder in the file manager.
     pub open_folder: OpenFolder,
+    /// The bytes each network card sent so far (`uplink::bytes_sent`).
+    pub bytes_sent: fn() -> HashMap<String, u64>,
 }
 
 impl Env {
@@ -168,6 +172,7 @@ impl Env {
             rclone_remotes: config::rclone_remotes,
             pick_folder: Arc::new(|| rfd::FileDialog::new().pick_folder()),
             open_folder: Arc::new(open_folder),
+            bytes_sent: uplink::bytes_sent,
         })
     }
 }

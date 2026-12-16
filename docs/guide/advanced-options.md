@@ -61,8 +61,8 @@ lowercase, and they must be typed in lowercase: unlike the service keys, `Retry`
 | Services | `connections` | A whole number, at least 1. Default: no limit. | The most requests at the same time. |
 | Services | `throttle` | `bandwidth,burst`, each a size such as `10MiB`. Both are needed, neither can be `0`, and each must be under 4 GiB. | Limits the upload speed, in bytes per second. Reads are not limited. A single write larger than the burst fails, and a pack is written in one call, so the burst must be at least the largest pack: tens of MiB. For example `10MiB,256MiB`. |
 | REST server, rclone remote | `retry` | As above. | As above, for the REST requests. |
-| Services, REST server, rclone remote | `timeout` | A duration: `30s`, `10m`, `2h 30m` or `PT30S`. Default `10m`. | How long one HTTP request may take. A negative value sets a timeout of zero, so every request fails. |
-| Services, REST server, rclone remote | `http-read-timeout` | A duration, as above. | How long to wait between two reads of one response. Unlike `timeout`, a slow transfer that keeps moving is not cut off. |
+| Services, REST server, rclone remote | `timeout` | A duration: `30s`, `10m`, `2h 30m` or `PT30S`. Default `1h`. | How long one HTTP request may take, such as the upload of one pack. A negative value sets a timeout of zero, so every request fails. |
+| Services, REST server, rclone remote | `http-read-timeout` | A duration, as above. | How long to wait for a response, and between two reads of it. A slow download that keeps moving is not cut off, but an upload must end within this time. |
 | Services, REST server, rclone remote | `http-connect-timeout` | A duration, as above. | How long to wait for a connection to be made. Default: the system's. |
 | Services, REST server, rclone remote | `http-cacert` | A path to a PEM file. | Adds a certificate authority to trust. |
 | Services, REST server, rclone remote | `http-tls-client-cert` | A path to a PEM file with the certificate and the private key. | The client certificate to present. |

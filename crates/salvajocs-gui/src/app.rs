@@ -617,6 +617,7 @@ impl eframe::App for App {
         } else {
             status_bar::show(ui, bottom, start, end);
         }
+        self.backup.slow_ui(&ctx);
         self.advance(ui);
         // After the tabs, so a job their input just started counts for a close in the same frame.
         self.guard_close(&ctx);

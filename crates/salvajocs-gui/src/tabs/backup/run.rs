@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use eframe::egui;
 use salvajocs_core::backup::{self, ByState, Step, Stored};
@@ -16,7 +16,7 @@ use salvajocs_core::retention::{self, Cleanup, Retention};
 use salvajocs_core::scan::{self, Environment, GameScan, ScanReport};
 use salvajocs_core::selection::{self, Pending};
 use salvajocs_core::slug::slug;
-use salvajocs_core::storage::Monitor;
+use salvajocs_core::storage::{Monitor, RepoLocation};
 use salvajocs_core::sync::{self, SyncError};
 
 use super::choices::{self, AfterBackup, Games};
@@ -29,6 +29,9 @@ use super::{Backed, BackupTab, Cleaned, SaveProblems, lock, scan_progress};
 use crate::job::Job;
 use crate::state::{SharedStorage, State, chain, lock_storage};
 use crate::theme::{self, icons};
+
+/// How often the upload speed is measured.
+const MEASURE_INTERVAL: Duration = Duration::from_secs(1);
 
 impl BackupTab {
     /// The dialog asking which version to keep of each change made on another PC (this PC's
@@ -82,6 +85,52 @@ impl BackupTab {
                 self.start_requested(ctx, state);
             }
             Some(Answer::Cancel) => self.asking = None,
+            None => {}
+        }
+    }
+
+    /// Looks every [`MEASURE_INTERVAL`] how fast the running backup uploads.
+    pub(super) fn measure_upload(&mut self, state: &State) {
+        let now = Instant::now();
+        let due = (self.measured).is_none_or(|last| now - last >= MEASURE_INTERVAL);
+        let mut progress = lock(&self.progress);
+        if self.running.is_some() && progress.remote && due {
+            self.measured = Some(now);
+            let uploading = progress.monitor.activity().uploading;
+            let sent = (state.env.bytes_sent)();
+            progress.speed = self.uplink.observe(now, uploading, sent);
+        }
+    }
+
+    /// The dialog that a very slow upload opens: to wait for it or to stop the backup. It closes
+    /// by itself when the upload ends or speeds up. The app shows it in front of any tab.
+    pub(crate) fn slow_ui(&mut self, ctx: &egui::Context) {
+        if self.running.is_none() || self.slow_accepted {
+            return;
+        }
+        let progress = lock(&self.progress);
+        let Some(text) = progress.slow() else {
+            return;
+        };
+        let (stop, dismissed) = theme::modal_dismissible(ctx, "slow_upload", 480.0, |ui| {
+            ui.heading("The upload is very slow");
+            ui.label(text);
+            ui.label(
+                "If you stop, the games already backed up stay saved. A bad cable, weak Wi-Fi or \
+                 another program can be the cause.",
+            );
+            ui.add_space(8.0);
+            theme::row_end(ui, |ui| {
+                if ui.button("Stop the backup").clicked() {
+                    return Some(true);
+                }
+                let wait = theme::primary(ui, true, None, "Keep waiting");
+                wait.clicked().then_some(false)
+            })
+        });
+        match stop.or(dismissed.then_some(false)) {
+            Some(true) => progress.monitor.cancel(),
+            Some(false) => self.slow_accepted = true,
             None => {}
         }
     }
@@ -156,6 +205,7 @@ impl BackupTab {
             total: chosen,
             sending: has_unsent(Some(config)),
             monitor: monitor.clone(),
+            remote: !RepoLocation::new(config.repository.clone(), Default::default()).is_local(),
             ..Progress::default()
         }));
         self.progress = progress.clone();
@@ -163,6 +213,7 @@ impl BackupTab {
         let scanned = scan_progress(&self.checked, ctx);
         self.run_error = None;
         self.cancelled = false;
+        self.slow_accepted = false;
         self.saving = SaveProblems::default();
         self.cleanup = None;
         self.shared = Shared::default();

@@ -84,6 +84,7 @@ pub fn env_with(tmp: &TempDir, secrets: Arc<dyn SecretStore>) -> Env {
         rclone_remotes: || Err(std::io::ErrorKind::NotFound.into()),
         pick_folder: Arc::new(|| None),
         open_folder: Arc::new(|_| Ok(())),
+        bytes_sent: Default::default,
     }
 }
 

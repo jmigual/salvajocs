@@ -13,6 +13,13 @@ All notable changes to salvajocs. The format follows
   the bar says so.
 - **Cancel backup** stops a running backup, also while the server does not answer. The games
   already backed up stay saved.
+- A backup shows its upload speed. When the upload is very slow, the app asks after a few seconds
+  whether to keep waiting or to stop.
+
+### Changed
+
+- One request to a server may take 1 hour instead of 10 minutes, so a slow upload is no longer cut
+  off and started again. `timeout` in the Advanced options still overrides it.
 
 ## [0.11.0] - 2026-11-29
 

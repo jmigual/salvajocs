@@ -21,6 +21,12 @@ app.
 - The bar names the game and the step. "This backup" lists every game. After 30 s in which no
   request started or ended and no byte was read, the bar says so, with the size of the unconfirmed
   uploads.
+- `uplink::Uplink` measures the upload speed from what the network cards of the PC count
+  (`sysinfo`), for a repository behind a server. The bar shows it from 5 s into an upload. Below
+  2 Mbit/s, with 10 s or more to go, a dialog asks once per run: **Keep waiting** or **Stop the
+  backup**. The app never stops a slow upload itself.
+- One request may take 1 hour, not rustic's 10 minutes, unless the repository's `timeout` says
+  otherwise. Waiting is no choice when the upload is cut off and starts again from zero.
 - **Cancel backup** makes every later request fail. rustic cannot interrupt a request, so reads and
   pack uploads run on a thread that a cancel leaves behind. Other writes, such as a snapshot, are
   waited for, so the run always knows which games are stored.
@@ -31,16 +37,22 @@ app.
 
 - **Only name the step, without a cancel:** shows the hang but leaves closing the app as the way out.
 - **A shorter default `timeout`:** it limits a whole request, so it would also fail slow uploads
-  that work. The user can set it per repository.
+  that work.
+- **Smaller packs:** less is lost when an upload fails, but the repository gets more files and the
+  setting is shared by all PCs.
 - **Check for a cancel only between games:** a hung upload is inside a game, so the cancel would
   wait up to an hour.
-- **Count the bytes sent:** rustic hands a whole pack to the HTTP client, which reports nothing
-  until the server answers.
+- **Count the bytes of the upload itself:** rustic hands a whole pack to the HTTP client, which
+  reports nothing until the server answers. It needs an uploader of our own per service.
 
 ## Consequences
 
 - A pack left behind can still reach the repository. No index names it, and a later prune removes
   it, as after a crash.
+- The speed counts all the traffic of the busiest card, so another program's upload can hide a slow
+  one. A server on the same PC is not seen, and its slow upload reads as "almost nothing".
+- A server that keeps the connection but never answers holds a request for up to 1 hour, also in a
+  restore. A dead connection ends sooner: the HTTP client checks it.
 - Each request of a backup run takes a thread while it runs.
 - The bytes shown are those read from the staged files, which the upload trails. Once all are read,
   the line shows what is still uploading.

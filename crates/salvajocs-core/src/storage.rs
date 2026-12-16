@@ -35,6 +35,10 @@ pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// zstd's own default level; rustic cannot unset a compression level once it is stored.
 pub const ZSTD_DEFAULT_LEVEL: i32 = 3;
 
+/// How long one request may take unless the options say otherwise. rustic's own 10 minutes cut off
+/// a slow upload, which then starts again from zero; a dead connection ends much sooner.
+const REQUEST_TIMEOUT: &str = "1h";
+
 /// How long a backup waits for directory listings to catch up with the files (ADR-0003).
 const LISTING_SETTLE_TIMEOUT: Duration = Duration::from_secs(1);
 const LISTING_SETTLE_INTERVAL: Duration = Duration::from_millis(20);
@@ -183,6 +187,11 @@ impl RepoLocation {
         }
     }
 
+    /// Whether the repository is a folder this PC writes to itself, not one behind a server.
+    pub fn is_local(&self) -> bool {
+        self.local_dir().is_some()
+    }
+
     /// The directory holding the repository when it is on the local filesystem, by rustic's own
     /// parsing of the repository string.
     fn local_dir(&self) -> Option<PathBuf> {
@@ -219,6 +228,9 @@ impl RepoLocation {
             ),
             _ => (self.repository.clone(), None),
         };
+        if self.local_dir().is_none() {
+            (options.entry("timeout".into())).or_insert_with(|| REQUEST_TIMEOUT.into());
+        }
         let backends = BackendOptions::default()
             .repository(repository)
             .options(options)

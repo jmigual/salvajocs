@@ -36,6 +36,7 @@ use super::run::{back_up, clean_up};
 use super::unsent::conflict_lines;
 use super::*;
 use crate::state::Session;
+use salvajocs_core::uplink::Speed;
 
 const KEY: &str = "HKEY_CURRENT_USER/Software/Game";
 
@@ -984,6 +985,7 @@ fn state(dir: &Path) -> State {
         rclone_remotes: || Err(std::io::ErrorKind::NotFound.into()),
         pick_folder: Arc::new(|| None),
         open_folder: Arc::new(|_| Ok(())),
+        bytes_sent: Default::default,
     });
     state.config = Some(AppConfig::new(String::new(), PasswordMode::None));
     let location = RepoLocation::new(
@@ -2531,6 +2533,58 @@ fn a_repository_switched_during_the_backup_keeps_the_changes_unsent() {
     let config = harness.state().1.config.as_ref().unwrap();
     assert_eq!(config.custom_games_unsent, unsent);
     assert!(stored_game(&dir.path().join("first"), "Mine").is_some());
+}
+
+/// A tab with a running backup whose upload goes at 0.4 Mbit/s, and what keeps it running.
+fn slow_backup(dir: &Path) -> (TabHarness, std::sync::mpsc::Sender<()>) {
+    let mut harness = theme::harness(
+        |ui, (tab, state): &mut (BackupTab, State)| {
+            with_bar(ui, tab, state, false);
+            tab.slow_ui(ui.ctx());
+        },
+        (listing(&["Foo"]), state(dir)),
+    );
+    settle(&mut harness);
+    let ctx = harness.ctx.clone();
+    let release = harness.state_mut().0.hold_backup(&ctx);
+    lock(&harness.state().0.progress).speed = Some(Speed::new(50_000, 30 << 20));
+    harness.step();
+    harness.step();
+    (harness, release)
+}
+
+#[test]
+fn a_very_slow_upload_asks_once_whether_to_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut harness, release) = slow_backup(dir.path());
+    let asks = |harness: &TabHarness| (harness.query_by_label("The upload is very slow")).is_some();
+    assert!(asks(&harness));
+    // It closes by itself while the speed is fine or unknown.
+    let speed = lock(&harness.state().0.progress).speed.take();
+    harness.step();
+    assert!(!asks(&harness));
+    lock(&harness.state().0.progress).speed = speed;
+    harness.step();
+    harness.step();
+    harness.get_by_label("Keep waiting").click();
+    harness.step();
+    harness.step();
+    assert!(!asks(&harness));
+    assert!(!lock(&harness.state().0.progress).monitor.is_cancelled());
+    drop(release);
+}
+
+#[test]
+fn a_very_slow_upload_can_be_stopped_from_its_question() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut harness, release) = slow_backup(dir.path());
+    harness.get_by_label("Stop the backup").click();
+    harness.step();
+    harness.step();
+    assert!(lock(&harness.state().0.progress).monitor.is_cancelled());
+    assert!(harness.query_by_label("The upload is very slow").is_none());
+    assert!(harness.query_by_label("Cancelling the backup").is_some());
+    drop(release);
 }
 
 #[test]

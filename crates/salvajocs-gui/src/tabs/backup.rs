@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::Instant;
 
 use eframe::egui::{self, Checkbox, Ui};
 use salvajocs_core::config::{ListSort, SortKey};
@@ -16,6 +17,7 @@ use salvajocs_core::selection::{self, Change, GameSettings};
 use salvajocs_core::slug::slug;
 use salvajocs_core::stats::{self, BackupStats};
 use salvajocs_core::storage::Storage;
+use salvajocs_core::uplink::Uplink;
 
 use crate::job::Job;
 use crate::state::{SharedStorage, State, chain};
@@ -139,6 +141,12 @@ pub struct BackupTab {
     choices: Choices,
     running: Option<Job<Backed>>,
     progress: Arc<Mutex<Progress>>,
+    /// Measures the upload speed of the running backup.
+    uplink: Uplink,
+    /// When `uplink` last looked.
+    measured: Option<Instant>,
+    /// The user chose to keep waiting for the running backup's slow upload.
+    slow_accepted: bool,
     /// The games the running scan, or the backup's, has checked and its total; 0 before it starts.
     checked: Arc<Mutex<(usize, usize)>>,
     run_error: Option<String>,
@@ -231,6 +239,7 @@ impl BackupTab {
                 Err(err) => self.scan_error = Some(format!("{err:#}")),
             }
         }
+        self.measure_upload(state);
         if let Some(job) = &mut self.running
             && let Some(result) = job.take_result()
         {

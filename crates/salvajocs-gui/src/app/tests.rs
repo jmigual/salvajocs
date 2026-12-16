@@ -50,6 +50,7 @@ fn app(dir: &Path) -> App {
         rclone_remotes: || Err(std::io::ErrorKind::NotFound.into()),
         pick_folder: Arc::new(|| None),
         open_folder: Arc::new(|_| Ok(())),
+        bytes_sent: Default::default,
     };
     let repository = dir.join("repo").to_str().unwrap().to_string();
     let location = RepoLocation::new(repository.clone(), Default::default());

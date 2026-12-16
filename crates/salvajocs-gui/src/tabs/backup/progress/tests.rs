@@ -72,3 +72,41 @@ fn a_backup_that_stands_still_says_so_after_half_a_minute() {
         Some("No progress for 2 min: the repository has not confirmed an upload of 32.0 MiB")
     );
 }
+
+fn uploading_at(per_second: u64, left: u64) -> Progress {
+    Progress {
+        total: 1,
+        doing: Some(Doing::Saving("Foo".into())),
+        speed: Some(Speed::new(per_second, left)),
+        ..Progress::default()
+    }
+}
+
+#[test]
+fn a_slow_upload_is_told_with_its_speed_and_the_time_left() {
+    let progress = uploading_at(50_000, 30 * MIB);
+    assert_eq!(
+        progress.line(),
+        "Backing up Foo, 1 of 1 game, at 0.4 Mbit/s"
+    );
+    assert_eq!(
+        progress.slow().unwrap(),
+        "This PC sends 0.4 Mbit/s. The 30.0 MiB it sends now needs about 11 minutes more, \
+         and more may follow."
+    );
+    assert_eq!(
+        uploading_at(0, 30 * MIB).slow().unwrap(),
+        "This PC sends almost nothing, with 30.0 MiB still to send."
+    );
+    assert_eq!(uploading_at(1_000_000, 30 * MIB).slow(), None);
+}
+
+#[test]
+fn nothing_is_asked_about_a_backup_that_cannot_or_will_stop() {
+    let mut progress = uploading_at(50_000, 30 * MIB);
+    progress.cleaning = true;
+    assert_eq!(progress.slow(), None);
+    progress.cleaning = false;
+    progress.monitor.cancel();
+    assert_eq!(progress.slow(), None);
+}

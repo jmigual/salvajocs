@@ -345,6 +345,10 @@ too: `waiting`, `comparing with its newest backup` or `backing up`. Every game i
 the first one is saved. The amount shown while a game is saved is what was read of its files; once
 all of it is read, the line shows how much is still uploading.
 
+For a repository on a server, the bar also shows the upload speed, from 5 seconds into an upload.
+Below 2 Mbit/s the app asks once per backup: **Keep waiting** or **Stop the backup**. The backup
+goes on while it asks. The speed is what the whole PC sends, so other programs count too.
+
 When nothing moves for 30 seconds, the bar says **No progress for** and the time. See
 [The backup makes no progress](troubleshooting.md#the-backup-makes-no-progress).
 

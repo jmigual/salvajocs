@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use salvajocs_core::storage::{Activity, Monitor};
+use salvajocs_core::uplink::Speed;
 
 use super::results::GameResult;
 use crate::tabs::{count, format_size};
@@ -27,6 +28,10 @@ pub(super) struct Progress {
     pub(super) doing: Option<Doing>,
     /// Follows the job's work in the repository, and cancels it.
     pub(super) monitor: Monitor,
+    /// The repository is behind a server, so the upload speed is measured.
+    pub(super) remote: bool,
+    /// How fast the running upload goes, once that is known.
+    pub(super) speed: Option<Speed>,
 }
 
 /// What a running backup does with one game.
@@ -54,7 +59,10 @@ impl Progress {
                 let number = self.done.len() + 1;
                 let amount = amount(&self.monitor.activity())
                     .map_or_else(String::new, |amount| format!(": {amount}"));
-                format!("Backing up {title}, {number} of {total}{amount}")
+                let speed = (self.speed).map_or_else(String::new, |speed| {
+                    format!(", at {}", format_speed(speed.per_second))
+                });
+                format!("Backing up {title}, {number} of {total}{amount}{speed}")
             }
             None => format!("Backed up {} of {total}", self.done.len()),
         }
@@ -83,9 +91,34 @@ impl Progress {
         }
     }
 
-    /// That the backup stands still, and on what, once it has for [`STALLED`].
+    /// That the backup stands still, and on what, once it has for [`STALLED`]. An upload that
+    /// moves is not still, although the repository confirms it only at its end.
     pub(super) fn stalled(&self) -> Option<String> {
+        if self.speed.is_some_and(|speed| speed.time_left().is_some()) {
+            return None;
+        }
         stalled(&self.monitor.activity())
+    }
+
+    /// What to tell about the upload while it is slow and can still be cancelled.
+    pub(super) fn slow(&self) -> Option<String> {
+        let speed = self.speed.filter(Speed::is_slow)?;
+        if self.cleaning || self.monitor.is_cancelled() {
+            return None;
+        }
+        Some(match speed.time_left() {
+            Some(left) => format!(
+                "This PC sends {}. The {} it sends now needs about {} more, and more may \
+                 follow.",
+                format_speed(speed.per_second),
+                format_size(speed.left),
+                count(left.as_secs().div_ceil(60) as usize, "minute"),
+            ),
+            None => format!(
+                "This PC sends almost nothing, with {} still to send.",
+                format_size(speed.left)
+            ),
+        })
     }
 }
 
@@ -100,6 +133,16 @@ fn amount(activity: &Activity) -> Option<String> {
     }
     let (read, total) = (format_size(activity.read), format_size(activity.total));
     Some(format!("{read} of {total}"))
+}
+
+/// A speed in Mbit/s, as internet providers give it.
+fn format_speed(per_second: u64) -> String {
+    let mbits = per_second as f64 * 8.0 / 1e6;
+    if mbits < 0.1 {
+        "less than 0.1 Mbit/s".into()
+    } else {
+        format!("{mbits:.1} Mbit/s")
+    }
 }
 
 fn stalled(activity: &Activity) -> Option<String> {

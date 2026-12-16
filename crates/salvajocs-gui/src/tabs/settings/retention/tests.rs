@@ -64,6 +64,7 @@ fn state(dir: &Path) -> State {
         rclone_remotes: || Err(std::io::ErrorKind::NotFound.into()),
         pick_folder: Arc::new(|| None),
         open_folder: Arc::new(|_| Ok(())),
+        bytes_sent: Default::default,
     });
     let storage = Storage::init(&location(dir), "", Compression::Default).unwrap();
     state.session = Some(Session {

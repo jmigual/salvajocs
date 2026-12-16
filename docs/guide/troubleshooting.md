@@ -68,11 +68,11 @@ login fields, such as **Server password**, in [Settings](settings.md#repository)
 ## The backup makes no progress
 
 "No progress for 2 min: the repository has not confirmed an upload of 32.0 MiB" means the server
-has not answered yet. One request may take 10 minutes, and it is tried again up to 5 times. Click
+has not answered yet. One request may take 1 hour, and it is tried again up to 5 times. Click
 **Cancel backup** to stop waiting.
 
-- If your connection is slow, the upload may need more than 10 minutes. Raise `timeout` in the
-  repository's [Advanced options](advanced-options.md), for example to `30m`.
+- If the app says "The upload is very slow", check the cable and the Wi-Fi of this PC first. A bad
+  cable can make the upload much slower than the download.
 - If other uploads to the server are fast, look at what is between this PC and the server. A
   reverse proxy can hold or drop a large upload. Upload a file of 50 MB to the same server in
   another way, such as its web page, to check.

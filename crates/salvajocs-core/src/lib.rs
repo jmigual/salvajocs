@@ -22,3 +22,4 @@ pub mod stats;
 pub mod storage;
 pub mod sync;
 pub mod update;
+pub mod uplink;

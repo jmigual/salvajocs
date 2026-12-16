@@ -6070,6 +6070,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "similar",
+ "sysinfo",
  "tempfile",
  "thiserror 2.0.21",
  "windows-native-keyring-store",
@@ -6732,6 +6733,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "sysinfo"
+version = "0.40.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ebe31c61260d7bc4bfc204a2d096c428a4c9ef59ca48bfa693d17fec4f129ad"
+dependencies = [
+ "libc",
+ "windows",
 ]
 
 [[package]]

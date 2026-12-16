@@ -20,6 +20,7 @@ All logic, with no GUI. Published as a library, so its public API counts: see AD
 | `custom_games` | Custom games in the repository | 0028, 0029, 0030 |
 | `config`, `secret` | `config.yaml` and the OS keyring | 0009 |
 | `stats` | Figures and sort order of the game lists | 0027, 0032 |
+| `uplink` | How fast this PC uploads | 0037 |
 | `update` | Self-update download and checks | 0013, 0022 |
 | `instance`, `fsutil` | One app at a time; small state files | |
 
