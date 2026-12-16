@@ -242,7 +242,7 @@ with docs on [docs.rs](https://docs.rs/salvajocs-core), for building other tools
 0.x. See its [README](crates/salvajocs-core/README.md).
 
 Design decisions are in the ADR index, [docs/adrs/README.md](docs/adrs/README.md). Read the index
-before opening an ADR. The implementation plan is [docs/plan.md](docs/plan.md).
+before opening an ADR. The v1 plan, kept for history, is [docs/archive/plan.md](docs/archive/plan.md).
 
 ## License
 
