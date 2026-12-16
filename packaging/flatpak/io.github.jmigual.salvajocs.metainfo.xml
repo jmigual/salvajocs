@@ -31,27 +31,36 @@
   </categories>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/jmigual/salvajocs/v0.11.0/docs/images/backup.png</image>
+      <image>https://raw.githubusercontent.com/jmigual/salvajocs/v0.12.0/docs/images/backup.png</image>
       <caption>Backup: scan for games and pick the ones to back up</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/jmigual/salvajocs/v0.11.0/docs/images/restore.png</image>
+      <image>https://raw.githubusercontent.com/jmigual/salvajocs/v0.12.0/docs/images/restore.png</image>
       <caption>Restore: preview every file and registry key before anything is written</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/jmigual/salvajocs/v0.11.0/docs/images/mapping-dialog.png</image>
+      <image>https://raw.githubusercontent.com/jmigual/salvajocs/v0.12.0/docs/images/mapping-dialog.png</image>
       <caption>Mapping dialog: where each folder goes on the other build of a game</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/jmigual/salvajocs/v0.11.0/docs/images/custom-games.png</image>
+      <image>https://raw.githubusercontent.com/jmigual/salvajocs/v0.12.0/docs/images/custom-games.png</image>
       <caption>Custom games: a game's paths, pairs and skipped folders</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/jmigual/salvajocs/v0.11.0/docs/images/settings.png</image>
+      <image>https://raw.githubusercontent.com/jmigual/salvajocs/v0.12.0/docs/images/settings.png</image>
       <caption>Settings: repository, compression and roots</caption>
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.12.0" date="2026-12-16">
+      <description>
+        <p>A backup shows each step, its upload speed and the state of every game, and can be
+        cancelled. When the upload is very slow, the app asks whether to wait or to stop. A game
+        with the same files and registry keys as the newest backup is up to date, also when its
+        save folder or Wine prefix differs, and the list agrees with what Back up does. Upgrade
+        salvajocs on all your PCs.</p>
+      </description>
+    </release>
     <release version="0.11.0" date="2026-11-29">
       <description>
         <p>Each PC syncs against the newest backup of a game, whichever PC made it. A game that

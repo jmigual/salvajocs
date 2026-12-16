@@ -6,6 +6,11 @@ All notable changes to salvajocs. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-16
+
+Upgrade salvajocs on all your PCs: a PC on 0.11.0 still shows a game as behind when only its save
+folder or Wine prefix differs.
+
 ### Added
 
 - A running backup shows what it does: the bar names the game, the step and how much of it is
@@ -560,7 +565,8 @@ First release.
 - Custom games, Wine prefixes and cross-OS game pairs.
 - Windows installer with in-app updates, Windows zip, Linux AppImage and tarball, and crates.io.
 
-[Unreleased]: https://github.com/jmigual/salvajocs/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/jmigual/salvajocs/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/jmigual/salvajocs/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/jmigual/salvajocs/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/jmigual/salvajocs/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/jmigual/salvajocs/compare/v0.9.0...v0.9.1
