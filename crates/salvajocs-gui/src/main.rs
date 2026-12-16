@@ -1,3 +1,5 @@
+//! The `salvajocs` executable: opens the window and hands over to the library.
+
 // No console window in release builds on Windows; debug builds keep it for the logs.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 

@@ -1,3 +1,5 @@
+//! The work directories a restore downloads into, and removing them.
+
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};

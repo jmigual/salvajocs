@@ -1,3 +1,6 @@
+//! The restore plan on screen: the tree of writes and deletions with their ticks and labels, and
+//! the overrides of files and folders (ADR-0020, ADR-0025, ADR-0033, ADR-0036).
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};

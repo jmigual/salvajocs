@@ -1,3 +1,6 @@
+//! The Backup tab's bottom bar: where backups go, the backup button, and while a backup runs its
+//! progress and the button that cancels it (ADR-0037).
+
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use eframe::egui::emath::Rot2;

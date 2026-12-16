@@ -1,3 +1,6 @@
+//! Running a backup: the check for conflicts before it, then the job that scans, stores and cleans
+//! up (ADR-0029, ADR-0035, ADR-0037).
+
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};

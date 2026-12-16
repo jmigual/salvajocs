@@ -1,3 +1,6 @@
+//! What a game's next backup would change (ADR-0018, ADR-0035): reading its newest backup, the
+//! badges and counts of its files, and the text of each state.
+
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

@@ -1,3 +1,6 @@
+//! Choosing what to restore and where: the list of games, a game's snapshots and the targets
+//! (ADR-0010, ADR-0023).
+
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;

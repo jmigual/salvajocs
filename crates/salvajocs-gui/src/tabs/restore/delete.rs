@@ -1,3 +1,5 @@
+//! Deleting a game's backups from the repository: the question and the job.
+
 use std::mem;
 
 use eframe::egui::{self, RichText};

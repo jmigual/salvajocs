@@ -1,3 +1,5 @@
+//! What the last backup did with each game, and the results list that shows it.
+
 use std::collections::BTreeSet;
 
 use eframe::egui::Ui;

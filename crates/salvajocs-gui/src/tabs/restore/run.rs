@@ -1,3 +1,6 @@
+//! Running a restore of one game: what it deletes, the base it records for this PC, and its result
+//! (ADR-0005, ADR-0035, ADR-0036).
+
 use std::cell::OnceCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
