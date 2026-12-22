@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Instant;
 
-use eframe::egui::{self, Checkbox, Ui};
+use eframe::egui::{self, Align, Checkbox, Ui};
 use salvajocs_core::config::{ListSort, SortKey};
 use salvajocs_core::crossbuild::MappingEntry;
 use salvajocs_core::retention::Cleanup;
@@ -157,6 +157,10 @@ pub struct BackupTab {
     cleanup: Option<Cleaned>,
     /// What the user typed to search the listed games.
     search: String,
+    /// A backup started, so the next frame scrolls up to its results.
+    show_results: bool,
+    /// The user folded the lines of the games in the results.
+    results_folded: bool,
     /// A cleanup forgot snapshots since [`BackupTab::take_removed`] last ran.
     removed: bool,
     /// A backup saved snapshots since [`BackupTab::take_saved`] last ran.
@@ -201,6 +205,11 @@ impl BackupTab {
                 ui.label("Choose a repository first.");
                 return;
             }
+            // The button that starts a backup is always in view, but the page may be scrolled down.
+            if std::mem::take(&mut self.show_results) {
+                ui.scroll_to_cursor(Some(Align::TOP));
+            }
+            self.results_ui(ui);
             if self.report.is_some() {
                 self.games_ui(ui, state, manifest_loading);
             } else {
@@ -215,7 +224,6 @@ impl BackupTab {
                     format!("The scan failed: {error}"),
                 );
             }
-            self.results_ui(ui);
         });
         self.mapping_ui(ui.ctx(), state);
         self.asking_ui(ui.ctx(), state);
@@ -302,6 +310,15 @@ impl BackupTab {
             self.stats = None;
             self.space = None;
             self.generation += 1;
+            // The results of the last backup are the other repository's.
+            if self.running.is_none() {
+                self.progress = Arc::default();
+                self.run_error = None;
+                self.cancelled = false;
+                self.saving = SaveProblems::default();
+                self.cleanup = None;
+                self.shared = Shared::default();
+            }
             if let Some(report) = &self.report {
                 self.listed = (report.games.iter())
                     .map(|game| Listed::new(game, None))

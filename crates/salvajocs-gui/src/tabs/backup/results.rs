@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use eframe::egui::Ui;
+use eframe::egui::{CollapsingHeader, RichText, TextStyle, Ui};
 use salvajocs_core::backup::{GameBackup, Stored};
 
 use super::{BackupTab, Cleaned, lock};
@@ -51,17 +51,18 @@ pub(super) enum Outcome {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Level {
     Good,
+    /// Nothing had to be done.
+    Quiet,
     Warn,
     Error,
 }
 
 impl Outcome {
-    /// The icon in front of the game's line.
+    /// The icon in front of the game's line. A check means up to date, as in the list of games.
     pub(super) fn icon(&self) -> &'static str {
         match self {
-            Self::Saved | Self::SavedAsNewest | Self::Unchanged | Self::SameAsNewest(_) => {
-                icons::CHECK_CIRCLE
-            }
+            Self::Saved | Self::SavedAsNewest => icons::FLOPPY_DISK,
+            Self::Unchanged | Self::SameAsNewest(_) => icons::CHECK_CIRCLE,
             Self::Behind { .. } => icons::ARROW_DOWN,
             Self::ChangedOnBoth { .. } | Self::UnknownBase(_) => icons::WARNING,
             Self::Failed(_) => icons::X_CIRCLE,
@@ -71,9 +72,8 @@ impl Outcome {
     /// The severity of the icon and the line.
     pub(super) fn level(&self) -> Level {
         match self {
-            Self::Saved | Self::SavedAsNewest | Self::Unchanged | Self::SameAsNewest(_) => {
-                Level::Good
-            }
+            Self::Saved | Self::SavedAsNewest => Level::Good,
+            Self::Unchanged | Self::SameAsNewest(_) => Level::Quiet,
             Self::Behind { .. } | Self::ChangedOnBoth { .. } | Self::UnknownBase(_) => Level::Warn,
             Self::Failed(_) => Level::Error,
         }
@@ -158,7 +158,9 @@ pub(super) fn summarize(
 }
 
 impl BackupTab {
-    pub(super) fn results_ui(&self, ui: &mut Ui) {
+    /// What the running or last backup did: its problems, then a line per game under a heading
+    /// that folds them.
+    pub(super) fn results_ui(&mut self, ui: &mut Ui) {
         let progress = lock(&self.progress);
         let error_color = ui.visuals().error_fg_color;
         if let Some(error) = &self.run_error {
@@ -238,25 +240,37 @@ impl BackupTab {
         if progress.done.is_empty() && !(running && !progress.waiting.is_empty()) {
             return;
         }
-        ui.add_space(16.0);
-        ui.heading(if running {
+        let heading = if running {
             "This backup"
         } else {
             "Last backup"
-        });
-        ui.spacing_mut().item_spacing.y = 4.0;
-        for GameResult { title, outcome } in &progress.done {
-            let text = outcome.line(title);
-            match outcome.level() {
-                Level::Good => theme::icon_label(ui, outcome.icon(), accent, text),
-                Level::Warn => theme::status(ui, outcome.icon(), warn, text),
-                Level::Error => theme::status(ui, outcome.icon(), error_color, text),
-            }
+        };
+        let muted = ui.visuals().weak_text_color();
+        let heading = RichText::new(heading).text_style(TextStyle::Heading);
+        let header = CollapsingHeader::new(heading)
+            .id_salt("backup_results")
+            .open(Some(!self.results_folded))
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                for GameResult { title, outcome } in &progress.done {
+                    let text = outcome.line(title);
+                    match outcome.level() {
+                        Level::Good => theme::icon_label(ui, outcome.icon(), accent, text),
+                        Level::Quiet => theme::icon_label(ui, outcome.icon(), muted, text),
+                        Level::Warn => theme::status(ui, outcome.icon(), warn, text),
+                        Level::Error => theme::status(ui, outcome.icon(), error_color, text),
+                    }
+                }
+                if running {
+                    for title in &progress.waiting {
+                        ui.weak(progress.waiting_line(title));
+                    }
+                }
+            })
+            .header_response;
+        if header.clicked() {
+            self.results_folded = !self.results_folded;
         }
-        if running {
-            for title in &progress.waiting {
-                ui.weak(progress.waiting_line(title));
-            }
-        }
+        ui.add_space(16.0);
     }
 }

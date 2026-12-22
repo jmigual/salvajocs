@@ -328,15 +328,16 @@ its progress in place of the repository, and **Cancel backup** in place of the b
 Click **Back up N games**. The tab saves your changed choices to the repository and reads every
 game's choices again, so a choice another machine saved since counts. It then scans again, so a
 save written since the last scan is included, backs up the games one by one, then removes old
-backups (see [What is stored](#what-is-stored)). It shows the result per game under
-**Last backup**:
+backups (see [What is stored](#what-is-stored)). The page scrolls up to the result per game, under
+**Last backup** above the list of games. Click the heading to fold the lines; the next backup
+shows them again.
 
 | Result | Meaning |
 | --- | --- |
-| backed up | This PC's saves were stored as a new snapshot. |
+| backed up | This PC's saves were stored as a new snapshot. A green floppy disk marks the line. |
 | backed up; this PC's saves are now the newest | The game waited for your choice, you ticked it or chose **Back up this PC's saves**, and it was stored. |
-| up to date | The saves are the same as the newest backup, which is this PC's, so nothing was stored. |
-| same as the newest backup, from `<host>` | Another PC's newest backup holds the same files, for example after a launcher's cloud sync, so nothing was stored. |
+| up to date | The saves are the same as the newest backup, which is this PC's, so nothing was stored. A grey check marks the line. |
+| same as the newest backup, from `<host>` | Another PC's newest backup holds the same files, for example after a launcher's cloud sync, so nothing was stored. A grey check marks the line. |
 | not backed up: behind: `<host>` made a newer backup, `<date>`. | Back up found the game behind, though the list did not show it waiting, for example because its saves changed since the scan. `<host>` is "this PC" when this PC made the newest backup. An arrow marks the line. |
 | not backed up: changed on both: this PC and `<host>` changed the saves since the last sync. | The same, for a game changed on both PCs. A warning sign marks the line. |
 | not backed up: changed on both: this PC changed the saves since it restored an older backup. Its newest backup is from `<date>`. | The same, when this PC made the newest backup. |

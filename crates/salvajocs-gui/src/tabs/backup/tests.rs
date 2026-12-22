@@ -209,15 +209,16 @@ fn a_game_that_was_not_backed_up_is_not_a_failure() {
         (failed.icon(), failed.level()),
         (icons::X_CIRCLE, Level::Error)
     );
-    for outcome in [
-        Outcome::Saved,
-        Outcome::SavedAsNewest,
-        Outcome::Unchanged,
-        Outcome::SameAsNewest("there".into()),
-    ] {
+    for outcome in [Outcome::Saved, Outcome::SavedAsNewest] {
         assert_eq!(
             (outcome.icon(), outcome.level()),
-            (icons::CHECK_CIRCLE, Level::Good)
+            (icons::FLOPPY_DISK, Level::Good)
+        );
+    }
+    for outcome in [Outcome::Unchanged, Outcome::SameAsNewest("there".into())] {
+        assert_eq!(
+            (outcome.icon(), outcome.level()),
+            (icons::CHECK_CIRCLE, Level::Quiet)
         );
     }
 }
@@ -815,6 +816,10 @@ fn a_replaced_repository_is_compared_again() {
     let mut tab = listing(&["Game"]);
     tab.start_preview(&ctx, &state);
     tab.previews = vec![compared(FileState::Same)];
+    lock(&tab.progress).done.push(GameResult {
+        title: "Game".into(),
+        outcome: Outcome::Saved,
+    });
 
     let replaced = self::state(&dir.path().join("second")).session;
     state.session = replaced;
@@ -824,6 +829,7 @@ fn a_replaced_repository_is_compared_again() {
     assert!(Arc::ptr_eq(tab.compared_in.as_ref().unwrap(), current));
     assert!(tab.previews.is_empty());
     assert!(tab.previewing.is_some());
+    assert!(lock(&tab.progress).done.is_empty(), "the other's results");
 }
 
 /// A consent was given against the other repository's newest backups.

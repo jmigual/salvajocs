@@ -283,6 +283,41 @@ fn backup_reports_new_then_unchanged_per_game() {
     assert!(!shows(&harness, ": backed up"));
 }
 
+#[test]
+fn a_backup_scrolls_up_to_its_results_which_fold_until_the_next_one() {
+    let scratch = tempfile::tempdir().unwrap();
+    let prefix = make_prefix(scratch.path());
+    let titles: Vec<String> = (10..22).map(|number| format!("Game {number}")).collect();
+    let games = (titles.iter())
+        .map(|title| {
+            write_save(&prefix, title, "one");
+            custom_game(title, false, &prefix)
+        })
+        .collect();
+    let (mut harness, _env, _tmp) = open_tab(Vec::new(), games);
+    scan(&mut harness, "12 games found");
+    let height = 400.0;
+    harness.set_size(Vec2::new(1000.0, height));
+    run_settled(&mut harness);
+    harness.get_by_label("Game 21").scroll_to_me();
+    run_settled(&mut harness);
+    assert!(harness.get_by_label("12 games found").rect().max.y < 0.0);
+
+    harness.get_by_label("Back up 12 games").click();
+    run_until_backed_up(&mut harness, "Game 21: backed up");
+    run_settled(&mut harness);
+    let heading = harness.get_by_label("Last backup").rect();
+    assert!(heading.min.y > 0.0 && heading.max.y < height, "{heading:?}");
+    assert!(heading.max.y < harness.get_by_label("12 games found").rect().min.y);
+
+    harness.get_by_label("Last backup").click();
+    run_settled(&mut harness);
+    assert!(!shows(&harness, "Game 10: "));
+
+    harness.get_by_label("Back up 12 games").click();
+    run_until_backed_up(&mut harness, "Game 21: up to date");
+}
+
 /// The role of the one node whose label holds `text`.
 fn role_of(harness: &Harness<'static, App>, text: &str) -> Role {
     harness.get_by_label_contains(text).accesskit_node().role()

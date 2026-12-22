@@ -11,6 +11,17 @@ All notable changes to salvajocs. The format follows
 - The Backup and Restore tabs have a **Search** field that shows only the games whose title
   matches.
 
+### Changed
+
+- A backup's results are above the list of games, and the page scrolls to them when it starts.
+  Click their heading to fold them.
+- In a backup's results, a game that was backed up has a floppy disk icon and a game with no changes
+  a grey check mark. Before, both had the same icon.
+
+### Fixed
+
+- The Backup tab no longer shows the results of the last backup after you open another repository.
+
 ## [0.12.1] - 2026-12-17
 
 ### Changed

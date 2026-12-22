@@ -216,6 +216,8 @@ impl BackupTab {
         self.slow_accepted = false;
         self.saving = SaveProblems::default();
         self.cleanup = None;
+        self.show_results = true;
+        self.results_folded = false;
         self.shared = Shared::default();
         let (manifest, config) = (state.manifest_or_empty(), config.clone());
         let (storage, stage_root, waker) = (
