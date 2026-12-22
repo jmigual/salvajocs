@@ -6035,7 +6035,7 @@ dependencies = [
 
 [[package]]
 name = "salvajocs"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "dirs 7.0.0",
@@ -6053,7 +6053,7 @@ dependencies = [
 
 [[package]]
 name = "salvajocs-core"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "bytes",
  "dbus-secret-service-keyring-store",
