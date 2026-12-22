@@ -27,6 +27,7 @@ use crate::tabs::search::{self, matches, search_ui};
 use crate::tabs::space::Space;
 use crate::tabs::{format_date, format_time, host_name, sort};
 use crate::theme::{self, icons};
+use crate::widgets::named_button;
 
 /// How a snapshot shows in the picker: time, host and the `pre-restore` label.
 pub(super) fn snapshot_label(snapshot: &SnapshotInfo) -> String {
@@ -188,13 +189,13 @@ impl TargetPick {
         }
     }
 
-    /// Draws the build choice; returns whether it changed.
-    fn ui(&mut self, ui: &mut Ui) -> bool {
+    /// Draws the build choice; returns whether it changed and whether **Browse** was clicked.
+    fn ui(&mut self, ui: &mut Ui) -> (bool, bool) {
         if self.windows.is_some() {
             ui.label("Restores into this Windows user's folders.");
-            return false;
+            return (false, false);
         }
-        let mut changed = false;
+        let (mut changed, mut browse) = (false, false);
         ui.label("Restore into:");
         let native = ui.add_enabled(
             self.linux.is_some(),
@@ -209,7 +210,14 @@ impl TargetPick {
                 )
                 .changed();
             let label = ui.label("Prefix");
-            let field = TextEdit::singleline(&mut self.prefix).hint_text("/path/to/pfx");
+            // A narrow window narrows the field rather than pushing the button out of view.
+            let button = theme::natural_width(ui, |ui| {
+                ui.add(egui::Button::new("Browse"));
+            });
+            let left = ui.available_width() - button - ui.spacing().item_spacing.x;
+            let field = TextEdit::singleline(&mut self.prefix)
+                .hint_text("/path/to/pfx")
+                .desired_width(left.clamp(0.0, ui.spacing().text_edit_width));
             let field = ui.add(field).labelled_by(label.id);
             // Enter also takes the focus away, so either applies the typed path.
             if field.changed() {
@@ -219,6 +227,7 @@ impl TargetPick {
                 self.typing = false;
                 changed = true;
             }
+            browse = ui.button("Browse").clicked();
         });
         for note in self.notes() {
             ui.weak(note);
@@ -228,7 +237,7 @@ impl TargetPick {
              with both chosen, each goes into its own.",
         );
         self.edited |= changed;
-        changed
+        (changed, browse)
     }
 }
 
@@ -501,7 +510,25 @@ impl RestoreTab {
         let Some(game) = selected.cloned() else {
             return;
         };
-        ui.heading(&game.title);
+        // Away from the steps of a restore, which it is no part of.
+        let delete_all = theme::row(
+            ui,
+            |ui| {
+                ui.heading(&game.title);
+            },
+            |ui| {
+                let name = format!("Delete all backups of {}", game.title);
+                named_button(ui, !self.backing_up, "Delete all backups", &name).clicked()
+            },
+        );
+        if delete_all {
+            self.confirm_delete = Some(Deletion {
+                title: game.title.clone(),
+                snapshots: game.snapshots.clone(),
+                all: true,
+                focus: true,
+            });
+        }
         let before = self.snapshot;
         ui.horizontal(|ui| {
             let label = ui.label("Snapshot");
@@ -536,8 +563,9 @@ impl RestoreTab {
         let switched = self.snapshot != before;
         let mut changed = switched;
         if let Some(pick) = &mut self.pick {
-            changed |= pick.ui(ui);
-            if pick.windows.is_none() && ui.button("Browse").clicked() {
+            let (picked, browse) = pick.ui(ui);
+            changed |= picked;
+            if browse {
                 let pick = state.env.pick_folder.clone();
                 self.picking = Some(Job::spawn(ui.ctx(), move || Ok(pick())));
             }
@@ -561,16 +589,6 @@ impl RestoreTab {
         }
         if self.backing_up {
             ui.weak("A backup is running.");
-        }
-        ui.add_space(16.0);
-        let delete_all = egui::Button::new(format!("Delete all backups of {}", game.title));
-        if ui.add_enabled(!self.backing_up, delete_all).clicked() {
-            self.confirm_delete = Some(Deletion {
-                title: game.title.clone(),
-                snapshots: game.snapshots.clone(),
-                all: true,
-                focus: true,
-            });
         }
     }
 

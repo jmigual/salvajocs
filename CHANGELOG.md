@@ -20,6 +20,8 @@ All notable changes to salvajocs. The format follows
 - A restore's result is at the top of the page, and the page scrolls to it. It shows the restored
   and deleted files as a file tree instead of one line per file. Files that failed are still listed
   one by one.
+- In the Restore tab, **Browse** is beside the prefix field, and **Delete all backups** is beside
+  the game's name instead of between the steps of a restore.
 
 ### Fixed
 

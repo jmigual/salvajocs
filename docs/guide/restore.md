@@ -49,7 +49,7 @@ On Linux you choose the build you want to restore into:
 
 - **Native Linux build**: the XDG folders of this machine.
 - **Windows build in a Wine/Proton prefix**: a prefix path, such as `.../compatdata/<id>/pfx`.
-  **Browse** opens a folder picker. salvajocs fills in the first prefix it finds of:
+  **Browse** beside the field opens a folder picker. salvajocs fills in the first prefix it finds of:
   1. the `wine_prefix` set on a [custom game](custom-games.md);
   2. the game's own prefix: a Proton prefix from its Steam id, else its Heroic or Lutris prefix
      ([Found by salvajocs](settings.md#found-by-salvajocs));
@@ -372,7 +372,7 @@ An undo has limits:
 ## Deleting backups
 
 To delete one backup, choose it in the **Snapshot** list and click **Delete snapshot**. To delete
-every backup of the chosen game, click **Delete all backups of …**, which names the game. A
+every backup of the chosen game, click **Delete all backups** beside its name. A
 `pre-restore` backup can be deleted like any other. Both buttons, and the dialog's **Delete**,
 wait while a backup runs.
 
