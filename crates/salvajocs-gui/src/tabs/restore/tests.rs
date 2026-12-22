@@ -30,6 +30,7 @@ use super::run::{Restored, describe_run_error};
 use super::*;
 use crate::env::{Env, MemorySecrets};
 use crate::state::Session;
+use crate::tabs::tree::FileTree;
 use crate::theme;
 
 fn at(secs: u64) -> SystemTime {
@@ -49,7 +50,7 @@ fn a_running_wineserver_asks_to_close_wine() {
 }
 
 #[test]
-fn a_restore_report_shows_a_line_per_write_and_for_the_registry() {
+fn a_restore_report_has_a_line_per_failure_and_counts_the_restored_files() {
     let write = |target: &str| {
         restore::Write::new(
             PathBuf::from("/staged/save.dat"),
@@ -76,10 +77,12 @@ fn a_restore_report_shows_a_line_per_write_and_for_the_registry() {
 
     assert!(restored.safety_backup.contains("none needed"));
     let failed: Vec<bool> = restored.lines.iter().map(|(_, failed)| *failed).collect();
-    assert_eq!(failed, [false, true, true]);
-    let a = Path::new("/saves/a.dat").display().to_string();
-    assert!(restored.lines[0].0.starts_with(&a), "{:?}", restored.lines);
-    assert!(restored.lines[2].0.starts_with("Registry"));
+    assert_eq!(failed, [true, true]);
+    let b = Path::new("/saves/b.dat").display().to_string();
+    assert!(restored.lines[0].0.starts_with(&b), "{:?}", restored.lines);
+    assert!(restored.lines[1].0.starts_with("Registry"));
+    assert_eq!((restored.written, restored.deleted), (1, 0));
+    assert_eq!(restored.paths, [PathBuf::from("/saves/a.dat")]);
 }
 
 #[test]
@@ -665,6 +668,10 @@ fn a_repository_switch_keeps_a_running_restore_and_drops_a_running_preview() {
             title: "Mix".into(),
             safety_backup: "Safety backup: snapshot 12345678 created".into(),
             lines: vec![("/target: failed: disk full".into(), true)],
+            written: 0,
+            deleted: 0,
+            files: FileTree::new([]),
+            paths: Vec::new(),
         })
     });
     let tab = &mut harness.state_mut().0;

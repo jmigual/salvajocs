@@ -17,6 +17,9 @@ All notable changes to salvajocs. The format follows
   Click their heading to fold them.
 - In a backup's results, a game that was backed up has a floppy disk icon and a game with no changes
   a grey check mark. Before, both had the same icon.
+- A restore's result is at the top of the page, and the page scrolls to it. It shows the restored
+  and deleted files as a file tree instead of one line per file. Files that failed are still listed
+  one by one.
 
 ### Fixed
 

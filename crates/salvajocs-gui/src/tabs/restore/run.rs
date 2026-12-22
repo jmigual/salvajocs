@@ -22,24 +22,35 @@ use salvajocs_core::sync::{self, Base};
 use super::RestoreTab;
 use super::batch::remove_stale_restore_dirs;
 use super::dirs::{own_dir, remove_dir};
-use super::plan::{Fetched, deletes_on, ticked_plan};
+use super::plan::{Fetched, delete_key, deletes_on, target_key, ticked_plan};
 use crate::job::Job;
 use crate::state::{State, lock_storage};
 use crate::tabs::backup::choices::{self, Games, Saved};
 use crate::tabs::backup::run::to_stage;
+use crate::tabs::count;
+use crate::tabs::tree::{Clicked, FileTree, Mode, Row, Slot};
 use crate::theme::{self, icons};
 
 /// What a finished restore shows.
 pub(super) struct Restored {
     pub(super) title: String,
     pub(super) safety_backup: String,
-    /// One line per write, for the registry and per deletion, with whether it failed, and one
-    /// when the base could not be updated or was updated without this PC's saves.
+    /// One line per failed write or deletion, for the registry and per file kept after all, with
+    /// whether it failed, and one when the base could not be updated or was updated without this
+    /// PC's saves.
     pub(super) lines: Vec<(String, bool)>,
+    /// How many files were written, and how many deleted.
+    pub(super) written: usize,
+    pub(super) deleted: usize,
+    /// The written and the deleted files, by where they are on this PC.
+    pub(super) files: FileTree,
+    /// The path of each row `files` was built from.
+    pub(super) paths: Vec<PathBuf>,
 }
 
 impl Restored {
-    /// What `run` did for the game `title` with `plan`, as lines to show.
+    /// What `run` did for the game `title` with `plan`. Checks which folders exist, so it runs
+    /// in a job.
     pub(super) fn new(title: String, plan: &RestorePlan, report: RestoreReport) -> Self {
         let safety_backup = match report.safety_backup {
             SafetyBackup::Created(snapshot) => format!(
@@ -54,36 +65,47 @@ impl Restored {
             }
             _ => "Safety backup: unknown result".to_owned(),
         };
-        let mut lines: Vec<_> = (plan.writes.iter().zip(report.files))
-            .map(|(write, result)| match result {
-                Ok(()) => (format!("{}: restored", write.target.display()), false),
-                Err(err) => (
-                    format!("{}: failed: {:#}", write.target.display(), anyhow!(err)),
-                    true,
-                ),
-            })
-            .collect();
+        let writes = (plan.writes.iter().zip(report.files)).map(|(write, result)| {
+            let key = target_key(write).unwrap_or_else(|| write.target.display().to_string());
+            (key, &write.target, false, result)
+        });
+        let deletes = (plan.deletes.iter().zip(report.deletes))
+            .map(|(delete, result)| (delete_key(delete), &delete.target, true, result));
+        let (mut lines, mut rows, mut paths) = (Vec::new(), Vec::new(), Vec::new());
+        for (key, target, removed, result) in writes.chain(deletes) {
+            if let Err(err) = result {
+                let line = format!("{}: failed: {:#}", target.display(), anyhow!(err));
+                lines.push((line, true));
+                continue;
+            }
+            rows.push(Row {
+                key,
+                // Not shown.
+                size: 0,
+                real: (!removed).then(|| target.clone()),
+                removed,
+            });
+            paths.push(target.clone());
+        }
         lines.extend(report.registry.map(|result| match result {
             Ok(()) => ("Registry: restored".to_owned(), false),
             Err(err) => (format!("Registry: failed: {:#}", anyhow!(err)), true),
         }));
-        let deleted = (plan.deletes.iter().zip(report.deletes)).map(|(delete, result)| {
-            let target = delete.target.display();
-            match result {
-                Ok(()) => (format!("{target}: deleted"), false),
-                Err(err) => (format!("{target}: failed: {:#}", anyhow!(err)), true),
-            }
-        });
-        lines.extend(deleted);
+        let deleted = rows.iter().filter(|row| row.removed).count();
         Self {
             title,
             safety_backup,
             lines,
+            written: rows.len() - deleted,
+            deleted,
+            files: FileTree::new(rows).existing_folders_only(),
+            paths,
         }
     }
 
-    /// Draws the safety backup line and each of `lines`.
-    pub(super) fn lines_ui(&self, ui: &mut Ui) {
+    /// Draws the safety backup line, each of `lines`, and the files as a tree under their
+    /// counts. Returns the folder the user asked to open.
+    pub(super) fn ui(&mut self, ui: &mut Ui) -> Option<PathBuf> {
         ui.label(&self.safety_backup);
         let (accent, error_color) = (theme::palette(ui).accent, ui.visuals().error_fg_color);
         for (line, failed) in &self.lines {
@@ -92,6 +114,39 @@ impl Restored {
             } else {
                 theme::icon_label(ui, icons::CHECK_CIRCLE, accent, line);
             }
+        }
+        for (files, done) in [(self.written, "restored"), (self.deleted, "deleted")] {
+            if files > 0 {
+                let text = format!("{} {done}", count(files, "file"));
+                theme::icon_label(ui, icons::CHECK_CIRCLE, accent, text);
+            }
+        }
+        if self.paths.is_empty() {
+            return None;
+        }
+        let (files, paths) = (&mut self.files, &self.paths);
+        let clicked = theme::group(ui, |ui| {
+            // Rows without controls, so they sit closer than those of the plan.
+            ui.spacing_mut().interact_size.y = 24.0;
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.push_id(("restored", &self.title), |ui| {
+                files.ui_with_rows(
+                    ui,
+                    Mode::Show,
+                    &|_, _| None,
+                    &|_, _, _| "Deleted from this PC".to_owned(),
+                    &mut |_, index, _, slot| {
+                        if let Slot::End(shown) = slot {
+                            (shown.clone()).on_hover_text(paths[index].display().to_string());
+                        }
+                    },
+                )
+            })
+            .inner
+        });
+        match clicked {
+            Some(Clicked::Open(path)) => Some(path),
+            Some(Clicked::Toggle(..)) | None => None,
         }
     }
 }
@@ -314,13 +369,13 @@ impl RestoreTab {
         }));
     }
 
-    pub(super) fn restored_ui(&self, ui: &mut Ui) {
-        let Some(restored) = &self.restored else {
-            return;
-        };
-        ui.add_space(16.0);
+    /// The result of the last restore of one game. Returns the folder the user asked to open.
+    pub(super) fn restored_ui(&mut self, ui: &mut Ui) -> Option<PathBuf> {
+        let restored = self.restored.as_mut()?;
         ui.heading(format!("Restored {}", restored.title));
-        restored.lines_ui(ui);
+        let opened = restored.ui(ui);
+        ui.add_space(16.0);
+        opened
     }
 }
 

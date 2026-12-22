@@ -915,12 +915,7 @@ impl BackupTab {
         action: FileAction,
     ) {
         match action {
-            FileAction::Open(path) => {
-                if let Err(err) = (state.env.open_folder)(&path) {
-                    let path = path.display();
-                    state.notices.push(format!("Could not open {path}: {err}"));
-                }
-            }
+            FileAction::Open(path) => state.open_folder(&path),
             FileAction::Details(file) => {
                 let Some(game) = self.report.as_ref().map(|report| &report.games[index]) else {
                     return;

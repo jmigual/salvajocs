@@ -614,11 +614,14 @@ impl RestoreTab {
         }
         self.error = None;
         self.removed = None;
+        // The page is about another game now, and the results would push it down.
+        self.restored = None;
+        self.batch.clear_result();
         self.select(ctx, state, game);
     }
 
-    /// [`Self::choose`] without clearing the error and the removed count, which a relisting
-    /// after a delete must keep showing.
+    /// [`Self::choose`] without clearing the error, the removed count and the results, which a
+    /// relisting after a delete or restore must keep showing.
     pub(super) fn select(&mut self, ctx: &egui::Context, state: &State, game: &GameBackups) {
         self.selected = Some(game.slug.clone());
         self.snapshot = game.default;

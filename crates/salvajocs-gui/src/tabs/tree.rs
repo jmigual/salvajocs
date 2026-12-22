@@ -87,6 +87,8 @@ pub(crate) enum Mode<'a> {
         included: &'a dyn Fn(&str) -> bool,
         enabled: bool,
     },
+    /// The names only, without checkboxes and sizes.
+    Show,
 }
 
 /// One file of the tree, from its [`Row`], with the last component of its key as `name`.
@@ -347,7 +349,10 @@ impl FileTree {
             included: cache,
             opening,
         } = self;
-        let Mode::Select { included, .. } = mode;
+        let included = match mode {
+            Mode::Select { included, .. } => included,
+            Mode::Show => &|_: &str| true,
+        };
         let drawing = Drawing {
             files,
             totals: totals(cache, files, included, badge),
@@ -505,7 +510,9 @@ impl Drawing<'_> {
                         response
                     }
                 };
-                ui.weak(format_size(file.size));
+                if matches!(self.mode, Mode::Select { .. }) {
+                    ui.weak(format_size(file.size));
+                }
                 if let Some(badge) = badge {
                     let hint = (self.hint)(file.index, &file.key, badge);
                     theme::labeled_mark(ui, badge.glyph(), badge.color(ui), &hint);
@@ -581,8 +588,12 @@ impl Drawing<'_> {
                             format_size(totals.size)
                         ));
                     }
+                    Mode::Show if totals.present > 0 => {
+                        ui.label(&label);
+                        ui.weak(count(totals.present, "file"));
+                    }
                     // Only removed files: the chips say how many.
-                    Mode::Select { .. } => {
+                    Mode::Select { .. } | Mode::Show => {
                         ui.label(weak_text(ui, &label));
                     }
                 }

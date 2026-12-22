@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::error::Error;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use eframe::egui;
@@ -125,6 +126,14 @@ impl State {
             saving: None,
             save_again: false,
             remembering: None,
+        }
+    }
+
+    /// Shows the folder `path` in the file manager; a failure becomes a notice.
+    pub(crate) fn open_folder(&mut self, path: &Path) {
+        if let Err(err) = (self.env.open_folder)(path) {
+            let path = path.display();
+            self.notices.push(format!("Could not open {path}: {err}"));
         }
     }
 

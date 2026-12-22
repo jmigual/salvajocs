@@ -120,7 +120,7 @@ struct BatchGame {
 
 /// How one game of a batch run ended.
 enum GameRestored {
-    Restored(Restored),
+    Restored(Box<Restored>),
     /// Nothing was written for the game.
     Failed {
         title: String,
@@ -355,6 +355,7 @@ impl RestoreTab {
         {
             self.batch.running = None;
             self.written = true;
+            self.show_result = true;
             match result {
                 Ok(restored) => self.batch.restored = Some(restored),
                 Err(err) => self.error = Some(format!("{err:#}")),
@@ -511,11 +512,8 @@ impl RestoreTab {
         } else if cancel {
             self.batch.close();
         }
-        if let Some(path) = opened
-            && let Err(err) = (state.env.open_folder)(&path)
-        {
-            let path = path.display();
-            state.notices.push(format!("Could not open {path}: {err}"));
+        if let Some(path) = opened {
+            state.open_folder(&path);
         }
     }
 
@@ -556,6 +554,7 @@ impl RestoreTab {
             .collect();
         self.error = None;
         self.restored = None;
+        self.show_result = true;
         self.batch.total = planned.len();
         self.batch.downloaded = Arc::default();
         self.batch.done = Arc::default();
@@ -604,7 +603,7 @@ impl RestoreTab {
                     done.fetch_add(1, Ordering::Relaxed);
                     waker.request_repaint();
                     match restored {
-                        Ok(restored) => GameRestored::Restored(restored),
+                        Ok(restored) => GameRestored::Restored(Box::new(restored)),
                         Err(err) => GameRestored::Failed {
                             error: describe_run_error(&err),
                             title,
@@ -618,9 +617,10 @@ impl RestoreTab {
         }));
     }
 
-    /// The running batch's progress, or how each game of the last batch ended.
-    pub(super) fn batch_restored_ui(&self, ui: &mut Ui) {
-        let batch = &self.batch;
+    /// The running batch's progress, or how each game of the last batch ended. Returns the folder
+    /// the user asked to open.
+    pub(super) fn batch_restored_ui(&mut self, ui: &mut Ui) -> Option<PathBuf> {
+        let batch = &mut self.batch;
         if batch.running.is_some() {
             let downloaded = batch.downloaded.load(Ordering::Relaxed);
             let done = batch.done.load(Ordering::Relaxed);
@@ -630,33 +630,34 @@ impl RestoreTab {
             } else {
                 ui.label(format!("Restored {done} of {total}"));
             }
-            return;
+            ui.add_space(16.0);
+            return None;
         }
-        let Some(games) = &batch.restored else {
-            return;
-        };
+        let games = batch.restored.as_mut()?;
         let restored = (games.iter())
             .filter(|game| matches!(game, GameRestored::Restored(_)))
             .count();
-        ui.add_space(16.0);
         ui.heading(format!(
             "Restored {restored} of {}",
             count(games.len(), "game")
         ));
         let error_color = ui.visuals().error_fg_color;
+        let mut opened = None;
         for game in games {
             ui.add_space(8.0);
             match game {
                 GameRestored::Restored(restored) => {
                     ui.strong(format!("{}:", restored.title));
-                    restored.lines_ui(ui);
+                    opened = restored.ui(ui).or(opened);
                 }
                 GameRestored::Failed { title, error } => {
                     ui.strong(format!("{title}:"));
-                    theme::status(ui, icons::X_CIRCLE, error_color, error);
+                    theme::status(ui, icons::X_CIRCLE, error_color, error.as_str());
                 }
             }
         }
+        ui.add_space(16.0);
+        opened
     }
 }
 

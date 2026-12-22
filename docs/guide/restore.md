@@ -188,7 +188,10 @@ waits.
 5. **Deletions.** With **Delete files the backup does not have** on, each ticked file to delete
    is deleted last (see [below](#deleting-files-the-backup-does-not-have)).
 
-The result lists each file as restored or failed, the registry result, and each deletion.
+The page scrolls up to the result, which stays at the top until you choose another game. It lists
+each file that failed with why, and the registry result. It counts the files restored and deleted,
+and shows them as a file tree, with a **removed** mark on each deleted file. Hover a file to read
+its full path.
 
 One thing blocks a restore: a restore that includes registry keys for a Wine prefix is refused
 while any `wineserver` is running, because Wine would overwrite the change. Nothing is written in
@@ -245,9 +248,9 @@ not save its last change, nothing is deleted and the result says so.
 
 The restore stores the files to delete in the safety backup first. If one cannot be read, nothing
 is restored, as for any file it would overwrite. It deletes a file only if it is still the one
-that was stored: a file changed since is kept and reported as failed. The result lists each
-deletion as `<path>: deleted` or `<path>: failed: …`. A failed deletion also stops this PC from
-recording the restore as synced, as a failed write does.
+that was stored: a file changed since is kept and reported as failed. The result shows the
+deleted files in its file tree and lists each failed one as `<path>: failed: …`. A failed deletion
+also stops this PC from recording the restore as synced, as a failed write does.
 
 To bring the deleted files back, restore the game's newest `pre-restore` backup with everything
 ticked. Files the first restore added stay (see [Undo](#undo)).

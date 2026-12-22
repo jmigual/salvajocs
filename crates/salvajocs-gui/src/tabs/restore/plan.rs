@@ -161,15 +161,7 @@ impl WriteTree {
             })
             .collect();
         let keys = files.iter().map(|file| file.key.clone()).collect();
-        let delete_keys: Vec<String> = (plan.deletes.iter())
-            .map(|delete| {
-                format!(
-                    "{}/{}",
-                    delete.target_file.0.dir_name(),
-                    delete.target_file.1
-                )
-            })
-            .collect();
+        let delete_keys: Vec<String> = (plan.deletes.iter()).map(delete_key).collect();
         let deleting = (!plan.deletes.is_empty()).then(|| {
             let deletes = (plan.deletes.iter().zip(&delete_keys)).map(|(delete, key)| Row {
                 key: key.clone(),
@@ -214,9 +206,15 @@ impl WriteTree {
 
 /// The `<Base>/<tail>` key of `write`'s target, the absolute one once overridden; `None` when
 /// the target has none.
-fn target_key(write: &Write) -> Option<String> {
+pub(super) fn target_key(write: &Write) -> Option<String> {
     let ((base, tail), _) = restore::staged_target(write)?;
     Some(format!("{}/{tail}", base.dir_name()))
+}
+
+/// The `<Base>/<tail>` key of the file `delete` deletes.
+pub(super) fn delete_key(delete: &Delete) -> String {
+    let (base, tail) = &delete.target_file;
+    format!("{}/{tail}", base.dir_name())
 }
 
 /// How one write of the plan compares with its target (`restore::compare_writes`).
@@ -1413,11 +1411,8 @@ impl RestoreTab {
         if retry {
             self.forget_plan();
         }
-        if let Some(path) = opened
-            && let Err(err) = (state.env.open_folder)(&path)
-        {
-            let path = path.display();
-            state.notices.push(format!("Could not open {path}: {err}"));
+        if let Some(path) = opened {
+            state.open_folder(&path);
         }
     }
 

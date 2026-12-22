@@ -8,7 +8,7 @@ use std::mem;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use eframe::egui::{self, Ui};
+use eframe::egui::{self, Align, Ui};
 use salvajocs_core::config::ListSort;
 use salvajocs_core::restore::{GameBackups, Listed};
 use salvajocs_core::retention::Cleanup;
@@ -113,6 +113,8 @@ pub struct RestoreTab {
     details: Option<Details>,
     restoring: Option<Job<Restored>>,
     restored: Option<Restored>,
+    /// A restore ended or a batch started, so the next frame scrolls up to its result.
+    show_result: bool,
     confirm_delete: Option<Deletion>,
     deleting: Option<Job<Cleanup>>,
     /// How many backups the last delete removed.
@@ -151,19 +153,25 @@ impl RestoreTab {
                 .frame(frame)
                 .show(ui, |ui| self.games_ui(ui, state, idle));
             theme::page(ui, |ui| {
+                // The buttons that start a restore are below the plan, so the page is scrolled down.
+                if mem::take(&mut self.show_result) {
+                    ui.scroll_to_cursor(Some(Align::TOP));
+                }
+                self.error_ui(ui);
+                let opened = self.restored_ui(ui);
+                if let Some(path) = self.batch_restored_ui(ui).or(opened) {
+                    state.open_folder(&path);
+                }
                 ui.add_enabled_ui(idle, |ui| self.game_ui(ui, state, manifest_loading));
                 if busy || self.detecting.is_some() {
                     ui.spinner();
                 }
-                self.error_ui(ui);
                 self.removed_ui(ui);
                 if self.batch.open() {
                     self.batch_ui(ui, state);
                 } else {
                     self.preview_ui(ui, state);
                 }
-                self.restored_ui(ui);
-                self.batch_restored_ui(ui);
             });
         }
         self.mapping_ui(ui.ctx(), state);
@@ -418,6 +426,7 @@ impl RestoreTab {
         {
             self.restoring = None;
             self.written = true;
+            self.show_result = true;
             match result {
                 Ok(restored) => {
                     self.restored = Some(restored);

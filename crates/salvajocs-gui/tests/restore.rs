@@ -18,6 +18,7 @@ use eframe::egui::{
     Vec2,
 };
 use egui_kittest::Harness;
+use egui_kittest::Node;
 use egui_kittest::kittest::{AccessKitNode, NodeT, Queryable, by};
 use salvajocs_core::backup::backup_games;
 use salvajocs_core::config::{AppConfig, ListSort, SortKey};
@@ -1169,6 +1170,50 @@ fn manifest_paths_is_offered_beside_choose_folders() {
     assert!(!shows(&harness, "Save paths of Mix"));
 }
 
+/// The topmost node labelled `label`: the result is above the plan, whose tree has the same
+/// names.
+fn topmost<'a>(harness: &'a Harness<'static, App>, label: &'a str) -> Node<'a> {
+    (harness.query_all_by_label(label))
+        .min_by(|a, b| a.rect().min.y.total_cmp(&b.rect().min.y))
+        .unwrap_or_else(|| panic!("no {label}"))
+}
+
+/// Opens the folder `folder` in the tree of a restore's result.
+fn open_result(harness: &mut Harness<'static, App>, folder: &str) {
+    // The list is read again after a restore, and the plan made again.
+    run_until(harness, "the new plan", |h| shows(h, "Files to write"));
+    topmost(harness, &format!("Open {folder}")).click();
+    run_settled(harness);
+}
+
+#[test]
+fn a_restore_scrolls_up_to_its_result_which_goes_with_another_game() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (alpha, alpha_scan) = native(&tmp, "Alpha", &["Alpha/save.dat"]);
+    let (beta, beta_scan) = native(&tmp, "Beta", &["Beta/save.dat"]);
+    let (mut harness, _env) = open_tab(&tmp, vec![alpha, beta], &[alpha_scan, beta_scan]);
+    let height = 400.0;
+    harness.set_size(Vec2::new(1000.0, height));
+    select(&mut harness, "Alpha");
+    preview(&mut harness);
+    harness.get_by_label("Restore files").scroll_to_me();
+    run_settled(&mut harness);
+    assert!(harness.get_by_label("Restore into:").rect().max.y < 0.0);
+
+    harness.get_by_label("Restore files").click();
+    run_until(&mut harness, "the restore", |h| shows(h, "Restored Alpha"));
+    run_until(&mut harness, "the new plan", |h| shows(h, "Files to write"));
+    run_settled(&mut harness);
+    let result = harness.get_by_label("Restored Alpha").rect();
+    assert!(result.min.y > 0.0 && result.max.y < height, "{result:?}");
+
+    // The low window leaves no room for Beta's row.
+    harness.set_size(Vec2::new(1000.0, 800.0));
+    run_settled(&mut harness);
+    click(&mut harness, "Beta");
+    assert!(!shows(&harness, "Restored Alpha"));
+}
+
 #[test]
 fn restore_fetch_preview_restore_reports() {
     let tmp = tempfile::tempdir().unwrap();
@@ -1183,14 +1228,11 @@ fn restore_fetch_preview_restore_reports() {
 
     assert!(shows(&harness, "Safety backup: snapshot"));
     let target = saves.join("save.dat");
-    assert!(shows_path(
-        &harness,
-        &format!("{}: restored", target.display())
-    ));
-    assert!(shows_path(
-        &harness,
-        &format!("{}: restored", saves.join("slot2.dat").display())
-    ));
+    assert!(shows(&harness, "2 files restored"));
+    open_result(&mut harness, "WinAppData/Alpha");
+    for file in ["save.dat", "slot2.dat"] {
+        assert_eq!(topmost(&harness, file).accesskit_node().role(), Role::Label);
+    }
     assert_eq!(fs::read_to_string(&target).unwrap(), "Alpha/save.dat");
     assert_eq!(
         fs::read_to_string(saves.join("slot2.dat")).unwrap(),
@@ -4396,10 +4438,10 @@ fn a_restore_deletes_the_ticked_extra_files_and_keeps_an_unticked_one() {
     assert_eq!(kept, "extra");
     let keep = fs::read_to_string(saves.join("keep.sav")).unwrap();
     assert_eq!(keep, "Extra/keep.sav");
-    let deleted = format!("{}: deleted", saves.join("old.sav").display());
-    assert!(shows_path(&harness, &deleted));
-    let older = under(&saves, "sub/older.sav").display().to_string();
-    assert!(!shows_path(&harness, &older), "no result line for it");
+    assert!(shows(&harness, "2 files restored"));
+    assert!(shows(&harness, "1 file deleted"));
+    open_result(&mut harness, "XdgData/Extra");
+    assert!(shows(&harness, "old.sav, removed"));
 }
 
 #[test]
@@ -4760,8 +4802,7 @@ fn a_batch_deletes_only_for_the_game_whose_box_is_on() {
     run_batch(&mut harness, "Restore 2 games", "Restored 2 of 2 games");
     assert!(!extra("Alpha").exists());
     assert_eq!(fs::read_to_string(extra("Beta")).unwrap(), "extra");
-    let deleted = format!("{}: deleted", extra("Alpha").display());
-    assert!(shows_path(&harness, &deleted));
+    assert!(shows(&harness, "1 file deleted"));
 }
 
 #[test]
