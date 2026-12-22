@@ -592,6 +592,30 @@ fn a_new_snapshot_in_the_list_keeps_the_chosen_older_one_and_the_plan() {
     assert_eq!(tab.chosen().unwrap().id, older);
 }
 
+/// It may be refused after its safety backup, which the list then lacks.
+#[test]
+fn a_refused_restore_lists_the_backups_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut harness = tab_harness(dir.path(), with_mix);
+    harness.step();
+    let refused = Job::spawn(&harness.ctx.clone(), || {
+        Err(RunError::WineserverRunning.into())
+    });
+    let (tab, state) = harness.state_mut();
+    tab.repository = state
+        .session
+        .as_ref()
+        .map(|session| session.storage.clone());
+    tab.restoring = Some(refused);
+    while harness.state().0.restoring.is_some() {
+        harness.step();
+    }
+    let tab = &harness.state().0;
+    assert!(tab.listing.is_some());
+    assert!(tab.error.is_some());
+    assert_eq!(tab.selected.as_deref(), Some("mix"));
+}
+
 #[test]
 fn deleting_waits_while_a_restore_runs() {
     let dir = tempfile::tempdir().unwrap();

@@ -193,11 +193,15 @@ each file that failed with why, and the registry result. It counts the files res
 and shows them as a file tree, with a **removed** mark on each deleted file. Hover a file to read
 its full path.
 
-One thing blocks a restore: a restore that includes registry keys for a Wine prefix is refused
+A running Wine blocks a restore: one that includes registry keys for a Wine prefix is refused
 while any `wineserver` is running, because Wine would overwrite the change. Nothing is written in
 that case. It is checked again after the safety backup and before the first write, so a game
 started meanwhile also stops the restore. Close every Wine and Proton game and try again, or
 untick the registry keys to restore only the files.
+
+A file that changes while the safety backup is made also stops the restore, and nothing is written.
+A running game may have just saved, and the safety backup may not hold that save. Close the game and
+restore again.
 
 ## Deleting files the backup does not have
 

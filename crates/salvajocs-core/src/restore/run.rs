@@ -552,6 +552,12 @@ pub enum RunError {
     /// path), so the safety backup cannot hold it.
     #[error("cannot back up the overridden target {0}")]
     UnstageableTarget(PathBuf),
+    /// A target changed, appeared or went while the safety backup was made, so the backup may
+    /// not hold what a write would replace.
+    #[error(
+        "{0} changed while the safety backup was made: close the game first, then restore again"
+    )]
+    ChangedDuringSafetyBackup(PathBuf),
     /// The safety backup failed.
     #[error("the safety backup failed, nothing was restored")]
     SafetyBackup(#[from] BackupError),
@@ -657,7 +663,9 @@ impl RestoreReport {
 ///    [`PRE_RESTORE_TAG`], with `roots` for the target roots it covers: existing target files
 ///    (an overridden one by its full path under `Absolute`/`WinAbsolute`) and the registry
 ///    subtrees it replaces. It is staged in `stage_root`, which must not be the backup mirror's
-///    since staging removes files. Nothing existing at the targets counts as success;
+///    since staging removes files. Nothing existing at the targets counts as success. When a
+///    target of a write is not as it was before this backup, nothing is written: a running game
+///    may have saved, and that save would be lost;
 /// 3. each write is copied into a temp file renamed over its target, then the registry keys
 ///    are replaced. A staged source that is not a regular file and a target that is a symlink
 ///    are refused; symlinked parent directories are followed (Proton's legacy dirs);
@@ -670,9 +678,9 @@ impl RestoreReport {
 /// rest goes on.
 ///
 /// # Errors
-/// [`RunError::WineserverRunning`], [`RunError::UnstageableTarget`] or
-/// [`RunError::SafetyBackup`]; then nothing was written but, after the second check, the
-/// safety backup.
+/// [`RunError::WineserverRunning`], [`RunError::UnstageableTarget`],
+/// [`RunError::ChangedDuringSafetyBackup`] or [`RunError::SafetyBackup`]; then nothing was
+/// written but, after the second checks, the safety backup.
 pub fn run(
     storage: &mut Storage,
     title: &str,
@@ -709,7 +717,7 @@ pub fn run(
         selection: BTreeMap::new(),
     };
     for (write, check) in plan.writes.iter().zip(&checks) {
-        let Ok(Some(size)) = *check else {
+        let Ok(Some((size, _))) = *check else {
             continue;
         };
         let (file, root) = staged_target(write)
@@ -766,6 +774,14 @@ pub fn run(
     // The safety backup can take long enough for a game to start since the first check.
     if blocked() {
         return Err(RunError::WineserverRunning);
+    }
+    // All of them before the first write, so a refused restore leaves no mix of saves.
+    for (write, before) in plan.writes.iter().zip(&checks) {
+        if let Ok(before) = before
+            && !check_target(write).is_ok_and(|now| now == *before)
+        {
+            return Err(RunError::ChangedDuringSafetyBackup(write.target.clone()));
+        }
     }
     let files = (plan.writes.iter().zip(checks))
         .map(|(write, check)| check.and_then(|_| apply_file(write)))
@@ -894,9 +910,12 @@ fn holds_keys<E>(export: Result<RegistryExport, E>) -> bool {
     export.map_or(true, |export| !export.keys.is_empty())
 }
 
+/// A regular file's size and mtime before the safety backup, to find it unchanged after it.
+type Seen = (u64, Option<SystemTime>);
+
 /// Whether `write` may be applied: its source is a regular file and its target is not a
-/// symlink. Gives the target's size when it is an existing regular file, to back up.
-fn check(write: &Write) -> Result<Option<u64>, ApplyError> {
+/// symlink. Gives the target as [`check_target`] does, to back up.
+fn check(write: &Write) -> Result<Option<Seen>, ApplyError> {
     check_source(write)?;
     check_target(write)
 }
@@ -910,11 +929,12 @@ fn check_source(write: &Write) -> Result<(), ApplyError> {
     Ok(())
 }
 
-/// Whether `write`'s target is not a symlink; its size when it is an existing regular file.
-fn check_target(write: &Write) -> Result<Option<u64>, ApplyError> {
+/// Whether `write`'s target is not a symlink; its size and mtime when it is an existing regular
+/// file.
+fn check_target(write: &Write) -> Result<Option<Seen>, ApplyError> {
     match fs::symlink_metadata(&write.target) {
         Ok(target) if target.is_symlink() => Err(ApplyError::TargetIsSymlink),
-        Ok(target) => Ok(target.is_file().then_some(target.len())),
+        Ok(target) => Ok((target.is_file()).then(|| (target.len(), target.modified().ok()))),
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(apply_io(&write.target)(err)),
     }
@@ -922,7 +942,7 @@ fn check_target(write: &Write) -> Result<Option<u64>, ApplyError> {
 
 /// Whether `delete` may be deleted: its target is a regular file, or gone. Gives its size and
 /// mtime when it exists, to back up it and to find it unchanged at the deletion.
-fn check_delete(delete: &Delete) -> Result<Option<(u64, Option<SystemTime>)>, ApplyError> {
+fn check_delete(delete: &Delete) -> Result<Option<Seen>, ApplyError> {
     match fs::symlink_metadata(&delete.target) {
         Ok(target) if target.is_symlink() => Err(ApplyError::TargetIsSymlink),
         Ok(target) if target.is_file() => Ok(Some((target.len(), target.modified().ok()))),
@@ -934,10 +954,7 @@ fn check_delete(delete: &Delete) -> Result<Option<(u64, Option<SystemTime>)>, Ap
 
 /// Deletes `delete`'s target as [`check_delete`] found it, `seen`, before the safety backup; a
 /// target that did not exist then is left alone.
-fn apply_delete(
-    delete: &Delete,
-    seen: Option<(u64, Option<SystemTime>)>,
-) -> Result<(), ApplyError> {
+fn apply_delete(delete: &Delete, seen: Option<Seen>) -> Result<(), ApplyError> {
     let Some(seen) = seen else {
         return Ok(());
     };

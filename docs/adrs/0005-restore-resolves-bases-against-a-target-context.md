@@ -7,6 +7,9 @@ a custom game from the repository is used only once accepted on each PC (ADR-003
 **Amended:** 2026-11-25: a folder row overrides every write below it (ADR-0033).
 **Amended:** 2026-11-25: a restore can also delete, behind the safety backup, the files its backup
 lacks, optional per game (ADR-0036).
+**Amended:** 2026-12-22 (the user's OK): `run` writes nothing when a target of a write changed,
+appeared or went while the safety backup was made (`RunError::ChangedDuringSafetyBackup`). A game
+may have saved meanwhile, and the safety backup may not hold that save.
 
 ## Context
 

@@ -1596,6 +1596,43 @@ fn nothing_is_written_when_a_wineserver_starts_during_the_safety_backup() {
     assert_eq!(f.storage.snapshots("salvajocs").unwrap().len(), 1);
 }
 
+/// A running game that saves meanwhile: the safety backup does not hold that save.
+#[test]
+fn nothing_is_written_when_a_target_changes_during_the_safety_backup() {
+    for existed in [true, false] {
+        let mut f = fixture();
+        user_reg(&f.prefix, "old");
+        let first = write(&f.folders.app_data.join("Game/a.sav"), "old");
+        let target = f.folders.app_data.join("Game/save.sav");
+        if existed {
+            write(&target, "old");
+        }
+        let writes = vec![
+            f.planned("Game/a.sav", "new"),
+            f.planned("Game/save.sav", "new"),
+        ];
+        let plan = plan_of(writes, Some((foo_registry("new"), f.ctx())));
+
+        let asked = std::cell::Cell::new(0);
+        let result = f.run_probing(&plan, || {
+            asked.set(asked.get() + 1);
+            if asked.get() == 2 {
+                // The same size: the mtime tells.
+                write(&target, "own");
+                set_mtime(&target, 1);
+            }
+            false
+        });
+        assert!(
+            matches!(&result, Err(RunError::ChangedDuringSafetyBackup(path)) if *path == target),
+            "{result:?}"
+        );
+        assert_eq!(read(&target), "own");
+        assert_eq!(read(&first), "old");
+        assert_eq!(reg(&f.prefix, FOO), foo_registry("old"));
+    }
+}
+
 #[test]
 fn apply_aborts_when_safety_backup_fails() {
     let mut f = fixture();

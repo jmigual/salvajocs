@@ -434,8 +434,12 @@ impl RestoreTab {
                     self.forget_plan();
                     self.list_keeping_choice(ctx, state);
                 }
-                // Nothing was written, so the plan stays for another try.
-                Err(err) => self.error = Some(describe_run_error(&err)),
+                // No save was written, so the plan stays for another try. The safety backup may
+                // have been made, which the list must show and Delete all backups include.
+                Err(err) => {
+                    self.error = Some(describe_run_error(&err));
+                    self.relist(ctx, state);
+                }
             }
         }
         if let Some(job) = &mut self.deleting
