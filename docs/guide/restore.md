@@ -318,7 +318,9 @@ as failed.
 
 Each PC remembers the last synced backup of each game: see
 [Syncing PCs](backup.md#syncing-pcs). A restore sets it to the backup you restored, when no file
-failed. An undo is a restore too, so it sets it to the safety backup you restored. This memory is
+failed. If you redirect a file with **Override**, the game's own copy stays as it was, so a restore
+of the newest backup, or one that redirects every file, does not set it. The Backup tab then still
+asks before it backs up older saves over a newer backup. An undo is a restore too, so it sets it to the safety backup you restored. This memory is
 also what puts the down arrow in the game list: the newest backup is not the last synced one.
 
 After each restore, salvajocs also stores a list of this PC's files for the game, as Back up

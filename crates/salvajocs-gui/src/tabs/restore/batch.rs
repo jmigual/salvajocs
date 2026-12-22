@@ -597,7 +597,7 @@ impl RestoreTab {
                         let mut restored = Restored::new(title.clone(), &plan, report);
                         restored.lines.extend(unsaved.into_iter().chain(kept));
                         let snapshot = &fetched.listed.snapshot;
-                        base_update.apply(&mut storage, &mut restored, snapshot);
+                        base_update.apply(&mut storage, &mut restored, &plan, snapshot);
                         Ok(restored)
                     });
                     done.fetch_add(1, Ordering::Relaxed);

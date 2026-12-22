@@ -135,7 +135,8 @@ Otherwise the game is up to date, or it waits for your choice.
 Each PC remembers, for each game, the **last synced backup**: the backup it last backed up, last
 found to hold the same files as the newest backup, or last restored. A restore counts even when
 it restores a safety backup (an [undo](restore.md#undo)). A restore in which a file failed leaves
-it unchanged. The PC keeps this memory itself, in `sync-base.json` in the config folder; it is
+it unchanged, and one with an **Override** [can too](restore.md#which-backup-this-pc-is-in-sync-with).
+The PC keeps this memory itself, in `sync-base.json` in the config folder; it is
 not in the repository, so every PC has its own. After a restore it also keeps a list of this PC's
 files, which [the Restore page](restore.md#which-backup-this-pc-is-in-sync-with) explains.
 

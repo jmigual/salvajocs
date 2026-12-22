@@ -26,6 +26,8 @@ All notable changes to salvajocs. The format follows
 
 ### Fixed
 
+- A restore with **Override** no longer marks this PC as in sync with the backup. Before, if the
+  game's own saves were older, the next backup stored them as the newest without asking.
 - The Backup tab no longer shows the results of the last backup after you open another repository.
 
 ## [0.12.1] - 2026-12-17

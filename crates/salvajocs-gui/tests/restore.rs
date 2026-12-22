@@ -4047,6 +4047,69 @@ fn a_restore_with_a_failed_write_records_no_base() {
     assert_eq!(recorded_base(&tmp, &env, "Alpha"), None);
 }
 
+/// The saves the scan finds stay the old ones, so the next Back up must still ask.
+#[test]
+fn a_restore_into_an_overridden_target_records_no_base() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut harness, env, _saves) = alpha(&tmp);
+    let elsewhere = under(tmp.path(), "elsewhere/slot2.dat");
+    select(&mut harness, "Alpha");
+    preview(&mut harness);
+    click(&mut harness, "Open WinAppData/Alpha");
+    apply_override(&mut harness, ALPHA_SLOT2, &elsewhere);
+
+    harness.get_by_label("Restore files").click();
+    run_until(&mut harness, "the restore", |h| shows(h, "Restored Alpha"));
+
+    assert!(elsewhere.exists());
+    assert!(shows(&harness, "2 files restored"));
+    assert!(shows(&harness, "sync state was not updated"));
+    assert_eq!(recorded_base(&tmp, &env, "Alpha"), None);
+}
+
+/// The file in its own place is older than the newest backup, which was the base: kept, the game
+/// would read as ahead and be backed up without asking.
+#[test]
+fn an_older_backup_restored_in_part_elsewhere_becomes_the_base() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut harness, env, saves) = alpha(&tmp);
+    fs::create_dir_all(&saves).unwrap();
+    for file in ["save.dat", "slot2.dat"] {
+        fs::write(saves.join(file), "old").unwrap();
+    }
+    let newest = backups_of(&tmp, "Alpha")[0].clone();
+    select(&mut harness, "Alpha");
+    preview(&mut harness);
+    harness.get_by_label("Restore files").click();
+    run_until(&mut harness, "the restore", |h| shows(h, "Restored Alpha"));
+    run_until(&mut harness, "the new plan", |h| shows(h, "Files to write"));
+    run_settled(&mut harness);
+    assert_eq!(recorded_base(&tmp, &env, "Alpha"), Some(newest));
+
+    // The safety backup holds the old files.
+    let older = backups_of(&tmp, "Alpha")[0].clone();
+    choose_snapshot(&mut harness, 0);
+    run_until(&mut harness, "the older plan", |h| {
+        shows(h, "Files to write")
+    });
+    run_settled(&mut harness);
+    // The result above has a folder of the same name.
+    (harness
+        .query_all_by_label("Open WinAppData/Alpha")
+        .last()
+        .unwrap())
+    .click();
+    run_settled(&mut harness);
+    let elsewhere = under(tmp.path(), "elsewhere/slot2.dat");
+    apply_override(&mut harness, ALPHA_SLOT2, &elsewhere);
+    harness.get_by_label("Restore files").click();
+    run_until(&mut harness, "the second restore", |_| elsewhere.exists());
+    run_until(&mut harness, "the result", |h| shows(h, "Restored Alpha"));
+
+    assert_eq!(fs::read_to_string(saves.join("save.dat")).unwrap(), "old");
+    assert_eq!(recorded_base(&tmp, &env, "Alpha"), Some(older));
+}
+
 #[test]
 fn a_base_that_cannot_be_updated_does_not_fail_the_restore() {
     let tmp = tempfile::tempdir().unwrap();
@@ -4193,18 +4256,15 @@ fn a_restore_lists_this_pcs_saves_without_a_file_a_pending_choice_excludes() {
 }
 
 #[test]
-fn a_restored_game_the_scan_does_not_find_records_no_saves() {
+fn a_restore_into_an_overridden_folder_records_no_base() {
     let tmp = tempfile::tempdir().unwrap();
     let mut harness = deep_planned(&tmp, &[]);
     // Outside Deep's save folder, where no scan looks.
     apply_folder_override(&mut harness, DEEP, &under(tmp.path(), "elsewhere"));
     restore_deep(&mut harness);
 
-    let env = env(&tmp);
-    let deep = recorded(&tmp, &env, "Deep").unwrap();
-    assert_eq!(deep.snapshot, backups_of(&tmp, "Deep")[0]);
-    assert_eq!(deep.saves, None);
-    assert!(!shows(&harness, "were not listed"));
+    assert_eq!(recorded_base(&tmp, &env(&tmp), "Deep"), None);
+    assert!(shows(&harness, "sync state was not updated"));
 }
 
 #[test]
@@ -4634,7 +4694,7 @@ fn a_deletion_a_ticked_write_now_targets_is_kept() {
     let old = fs::read_to_string(saves.join("old.sav")).unwrap();
     assert_eq!(old, "Extra/keep.sav");
     assert!(!under(&saves, "sub/older.sav").exists());
-    assert!(recorded_base(&tmp, &env, "Extra").is_some());
+    assert_eq!(recorded_base(&tmp, &env, "Extra"), None, "a target moved");
 }
 
 #[test]

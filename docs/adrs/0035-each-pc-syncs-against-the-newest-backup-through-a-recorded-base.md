@@ -9,6 +9,8 @@ both or of unknown base waits for a choice: unticked, with a compare window that
 **Amended:** 2026-12-16 (the user's OK): saves are equal when the files and the registry keys are;
 `salvajocs.json` (the save folders and the Wine prefix) is no longer compared. The preview compares
 the registry keys too, so it no longer reads up to date for a game Back up finds behind.
+**Amended:** 2026-12-22 (the user's OK): a restore of the newest backup with an overridden
+target, or of any backup with only overridden ones, no longer sets the base.
 
 ## Context
 
@@ -95,10 +97,13 @@ parallel branch.
 - **Set by:** a Back up that stored a snapshot → `{ new id, staged }`; a Back up that found
   L = N → `{ N, staged }`; behind or "don't back up" → unchanged; a restore of S that wrote every
   planned write (ticks allowed, an undo too) → `{ S, saves after it }`; a restore with a failed
-  write or a failed safety backup → unchanged; the preview never writes. A ticked restore sets
-  the base to S on purpose: the unticked files are this PC's choice, so the next Back up stores
-  the mix. Once another PC backs up first, the mix reads behind (accepted by the user); the
-  user's consent still stores it.
+  write or a failed safety backup → unchanged; a restore with an overridden target, whose file is
+  elsewhere → unchanged when S is N (the old saves would be stored as the newest without asking) or
+  when nothing changed in its own place, else `{ S, saves after it }`, as the older saves would be
+  stored without asking if the base stayed N; the preview never writes.
+  A ticked restore sets the base to S on purpose: the unticked files are this PC's choice, so the
+  next Back up stores the mix. Once another PC backs up first, the mix reads behind (accepted by
+  the user); the user's consent still stores it.
 - **Seed** (upgrade, or a lost file): with no record, the base is this PC's own newest regular
   snapshot of the game, by hostname, without a list. It is used, never written, so the reported
   case reads "behind" on the first preview after the upgrade. A seed never makes a game ahead:

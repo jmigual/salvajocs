@@ -9,14 +9,15 @@ use std::sync::Arc;
 use anyhow::{Context as _, anyhow};
 use eframe::egui::{self, Ui};
 use salvajocs_core::backup;
+use salvajocs_core::changes;
 use salvajocs_core::config::AppConfig;
 use salvajocs_core::layout::Hashes;
 use salvajocs_core::manifest::Manifest;
-use salvajocs_core::restore::{self, RestorePlan, RestoreReport, RunError, SafetyBackup};
+use salvajocs_core::restore::{self, RestorePlan, RestoreReport, RunError, SafetyBackup, Write};
 use salvajocs_core::scan::Environment;
 use salvajocs_core::selection::{GameSettings, Pending};
 use salvajocs_core::slug::slug;
-use salvajocs_core::storage::{SnapshotInfo, Storage};
+use salvajocs_core::storage::{SnapshotInfo, Storage, StorageError};
 use salvajocs_core::sync::{self, Base};
 
 use super::RestoreTab;
@@ -226,18 +227,34 @@ impl BaseUpdate {
     /// deletions ([`Self::recheck_deletes`]). Its saves are this PC's now, as Back up stages
     /// them; none when the scan does not find the game or its settings skip it, nor when they
     /// cannot be listed, which adds a line. A failed record adds a line and leaves the restore
-    /// as it is. Call it while holding the repository's storage lock, taken for the restore, so
+    /// as it is. A `plan` with an overridden write can keep the base instead
+    /// ([`keeps_base`]), which adds a line. Call it while holding the repository's storage lock, taken for the restore, so
     /// no save made since is listed.
     pub(super) fn apply(
         &self,
         storage: &mut Storage,
         restored: &mut Restored,
+        plan: &RestorePlan,
         snapshot: &SnapshotInfo,
     ) {
         let slug = (snapshot.tags.iter()).find_map(|tag| tag.strip_prefix("game:"));
         let Some(slug) = slug.filter(|_| restored.lines.iter().all(|(_, failed)| !failed)) else {
             return;
         };
+        match keeps_base(storage, plan, snapshot, slug) {
+            Ok(false) => {}
+            Ok(true) => {
+                let line = "Files with an overridden target were restored there, so this PC's \
+                            sync state was not updated.";
+                restored.lines.push((line.to_owned(), false));
+                return;
+            }
+            Err(err) => {
+                let line = format!("This PC's sync state was not updated: {:#}", anyhow!(err));
+                restored.lines.push((line, true));
+                return;
+            }
+        }
         let saves = self.saves(storage, slug).unwrap_or_else(|err| {
             let line = format!("This PC's saves were not listed in its sync state: {err:#}");
             restored.lines.push((line, true));
@@ -274,6 +291,29 @@ impl BaseUpdate {
         };
         Ok(Some(backup::stage_game(game, &self.stage_root)?))
     }
+}
+
+/// Whether a restore of `snapshot` of the game `slug` with `plan` leaves this PC's base as it is,
+/// since an overridden file is elsewhere and the saves here may still be the old ones:
+/// - of the newest backup: as the base it would let Back up store the old saves without asking;
+/// - of another one when nothing was written or deleted in its own place. Otherwise the base
+///   must become it: these saves are older, and with the newest as the base they would be stored
+///   without asking.
+fn keeps_base(
+    storage: &Storage,
+    plan: &RestorePlan,
+    snapshot: &SnapshotInfo,
+    slug: &str,
+) -> Result<bool, StorageError> {
+    let overridden = |write: &Write| write.target_file.is_none();
+    if !plan.writes.iter().any(overridden) {
+        return Ok(false);
+    }
+    if plan.writes.iter().all(overridden) && plan.deletes.is_empty() && plan.registry.is_none() {
+        return Ok(true);
+    }
+    let snapshots = storage.snapshots(&format!("game:{slug}"))?;
+    Ok(changes::newest(&snapshots, slug).is_some_and(|newest| newest.id == snapshot.id))
 }
 
 /// This PC's pending changes and the repository's settings, or why they cannot be read.
@@ -364,7 +404,7 @@ impl RestoreTab {
                 restore::run(&mut storage, &title, &plan, &stage_root, wineserver_running)?;
             let mut restored = Restored::new(title, &plan, report);
             restored.lines.extend(unsaved.into_iter().chain(kept));
-            base_update.apply(&mut storage, &mut restored, &fetched.listed.snapshot);
+            base_update.apply(&mut storage, &mut restored, &plan, &fetched.listed.snapshot);
             Ok(restored)
         }));
     }
