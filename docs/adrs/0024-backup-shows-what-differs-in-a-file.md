@@ -22,9 +22,9 @@ reads no file content: ADR-0018 rejected downloading every compared file.
   is dropped with the plan. The batch confirm has none.
 - **Facts of both copies:** location (this PC's path; the backup's path below `files/`, which for a
   backup of the other build is its own, not the mapped one, ADR-0021), size, mtime to the second
-  (UTC) and SHA-256. The backup's hash comes from its verified hash list, else from the
-  downloaded content, else it is said not to be recorded. This PC's file is read and hashed when
-  the button is clicked, not taken from the scan.
+  (in the PC's time zone; UTC until 0.12.1) and SHA-256. The backup's hash comes from its verified
+  hash list, else from the downloaded content, else it is said not to be recorded. This
+  PC's file is read and hashed when the button is clicked, not taken from the scan.
   Amended by ADR-0031: the hashes are rows of one grid of the two copies, each with a Same or
   Differs mark.
 - **Text diff.** Each copy is text when it is valid UTF-8 without a NUL byte. The diff is over the

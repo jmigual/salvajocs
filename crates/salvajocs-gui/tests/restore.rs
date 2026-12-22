@@ -670,7 +670,7 @@ fn restore_switching_snapshots_shows_only_the_last_plan() {
         harness.get_by_label("Snapshot").click();
         harness.step();
         harness.step();
-        let mut options = harness.query_all_by_label_contains(" UTC, ");
+        let mut options = snapshot_labels(&harness);
         options.nth(nth).expect("both snapshots are listed").click();
         drop(options);
         harness.step();
@@ -1520,12 +1520,24 @@ fn restore_finds_the_prefix_that_holds_the_saves() {
     );
 }
 
+/// The nodes labelled as a snapshot, `YYYY-MM-DD HH:MM, <host>`.
+fn snapshot_labels<'a>(harness: &'a Harness<'static, App>) -> impl Iterator<Item = Node<'a>> {
+    let digits = |text: &str| text.replace(|c: char| c.is_ascii_digit(), "0");
+    harness
+        .query_all_by_label_contains(", ")
+        .filter(move |node| {
+            let node = node.accesskit_node();
+            let label = node.label().or_else(|| node.value()).unwrap_or_default();
+            digits(&label).starts_with("0000-00-00 00:00, ")
+        })
+}
+
 /// Opens the snapshot list and picks its `nth` snapshot, newest first.
 fn choose_snapshot(harness: &mut Harness<'static, App>, nth: usize) {
     harness.get_by_label("Snapshot").click();
     harness.step();
     harness.step();
-    let mut options = harness.query_all_by_label_contains(" UTC, ");
+    let mut options = snapshot_labels(harness);
     options.nth(nth).expect("the snapshot is listed").click();
     drop(options);
     harness.step();
@@ -1929,7 +1941,7 @@ fn deleting_a_snapshot_removes_only_it() {
     click(&mut harness, "Delete snapshot");
     assert!(shows(&harness, "Delete 1 backup of Alpha?"));
     // The dialog lists the chosen snapshot only; the picker shows its text as a value.
-    assert_eq!(harness.query_all_by_label_contains(" UTC, ").count(), 1);
+    assert_eq!(snapshot_labels(&harness).count(), 1);
     assert!(shows(&harness, ", pre-restore"));
     assert!(shows(&harness, "for every computer. It cannot be undone."));
     assert!(!shows(&harness, "Your file choices for this game are kept"));
@@ -1944,7 +1956,7 @@ fn deleting_a_snapshot_removes_only_it() {
     assert!(shows(&harness, "Removed 1 backup"));
     click(&mut harness, "Snapshot");
     // The open list holds the one snapshot left.
-    assert_eq!(harness.query_all_by_label_contains(" UTC, ").count(), 1);
+    assert_eq!(snapshot_labels(&harness).count(), 1);
 }
 
 #[test]
@@ -2917,7 +2929,7 @@ fn the_details_of_the_plan_read_the_chosen_older_snapshot() {
     harness.get_by_label("Snapshot").click();
     harness.step();
     harness.step();
-    let mut options = harness.query_all_by_label_contains(" UTC, ");
+    let mut options = snapshot_labels(&harness);
     options.nth(1).expect("both snapshots are listed").click();
     drop(options);
     harness.step();

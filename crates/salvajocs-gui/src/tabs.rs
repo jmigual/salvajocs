@@ -1,6 +1,9 @@
 //! One module per screen.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
+
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 
 use crate::theme::icons;
 
@@ -25,10 +28,9 @@ pub(crate) fn format_size(bytes: u64) -> String {
     format!("{value:.1} {}", UNITS[unit])
 }
 
-/// A UTC time as `YYYY-MM-DD HH:MM UTC`.
+/// `time` as `YYYY-MM-DD HH:MM` in this PC's time zone.
 pub(crate) fn format_time(time: SystemTime) -> String {
-    let (date, rest) = utc_parts(time);
-    format!("{date} {:02}:{:02} UTC", rest / 3600, rest % 3600 / 60)
+    format_in(time, TimeZone::system(), "%Y-%m-%d %H:%M")
 }
 
 /// The name of the PC that made a backup in the sync texts: "this PC" when `own`, else `host`.
@@ -36,35 +38,21 @@ pub(crate) fn host_name(host: &str, own: bool) -> &str {
     if own { "this PC" } else { host }
 }
 
-/// The UTC date of `time` as `YYYY-MM-DD`.
+/// The date of `time` as `YYYY-MM-DD` in this PC's time zone.
 pub(crate) fn format_date(time: SystemTime) -> String {
-    utc_parts(time).0
+    format_in(time, TimeZone::system(), "%Y-%m-%d")
 }
 
-/// A UTC time as `YYYY-MM-DD HH:MM:SS UTC`.
+/// `time` as `YYYY-MM-DD HH:MM:SS` in this PC's time zone.
 pub(crate) fn format_time_seconds(time: SystemTime) -> String {
-    let (date, rest) = utc_parts(time);
-    let (hours, minutes) = (rest / 3600, rest % 3600 / 60);
-    format!("{date} {hours:02}:{minutes:02}:{:02} UTC", rest % 60)
+    format_in(time, TimeZone::system(), "%Y-%m-%d %H:%M:%S")
 }
 
-/// The date of `time` as `YYYY-MM-DD` and the seconds since its midnight, in UTC.
-fn utc_parts(time: SystemTime) -> (String, u64) {
-    let secs = time
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    let (days, rest) = (secs / 86_400, secs % 86_400);
-    // Howard Hinnant's `civil_from_days`, for days since 1970-01-01.
-    let z = days + 719_468;
-    let era = z / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + u64::from(month <= 2);
-    (format!("{year:04}-{month:02}-{day:02}"), rest)
+/// `time` in `zone` by the strftime `format`; the epoch for a time out of jiff's range, which a
+/// damaged file time can be.
+fn format_in(time: SystemTime, zone: TimeZone, format: &str) -> String {
+    let time = Timestamp::try_from(time).unwrap_or(Timestamp::UNIX_EPOCH);
+    time.to_zoned(zone).strftime(format).to_string()
 }
 
 pub mod backup;

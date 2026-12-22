@@ -72,7 +72,7 @@ its files or registry keys came from.
 ### Sort and backup sizes
 
 Once the comparison below has listed the backups, each game shows a line such as
-`Last backup 2026-11-19 14:02 UTC, 980.0 KiB. All backups use 3.1 MiB.`:
+`Last backup 2026-11-19 14:02, 980.0 KiB. All backups use 3.1 MiB.`:
 
 - The last backup is the newest one from any machine, not counting the safety backups a restore
   makes. Its size is that of its files before compression; it also counts the few small files
@@ -263,7 +263,7 @@ To see what makes a file differ, click the **Details** button after a file with 
 icon. A line at the top says how the content compares: `The text differs: 1 line removed, 1
 added.`, `Only the line endings differ.` or `Same content.`. Below it, the dialog has two columns, **This PC** and **Backup** (with the backup's host and date
 under it), and one row per fact: where the file is (the backup's path below `files/`, which for a
-backup of the other build is its own folder), its size, its modification time to the second (UTC)
+backup of the other build is its own folder), its size, its modification time to the second
 and its SHA-256, which wraps in its column. An equals sign or a pencil after each row's label,
 except Location, says whether the two are the same; hover it to read `Same` or `Differs`. The
 backup's hash comes from its list of hashes, said under it; a backup without one gets it from the

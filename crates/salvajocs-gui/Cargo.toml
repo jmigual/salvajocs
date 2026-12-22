@@ -26,6 +26,7 @@ anyhow.workspace = true
 dirs.workspace = true
 # glow instead of the default wgpu: a lighter renderer that needs no GPU stack at build time.
 eframe = { workspace = true, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "system_fonts", "wayland", "x11"] }
+jiff.workspace = true
 rfd = { workspace = true, features = ["xdg-portal"] }
 salvajocs-core.workspace = true
 thiserror.workspace = true

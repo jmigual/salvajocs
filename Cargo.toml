@@ -18,6 +18,7 @@ eframe = { version = "0.37.0", default-features = false }
 egui = "0.37.0"
 egui_kittest = "0.37.0"
 glob = "0.3.4"
+jiff = "0.2.46"
 minisign-verify = "0.3.0"
 keyring-core = "1.0.1"
 opendal = "0.59.5"

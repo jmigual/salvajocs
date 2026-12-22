@@ -1,4 +1,4 @@
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use eframe::egui::Role;
 use egui_kittest::kittest::Queryable;
@@ -6,10 +6,14 @@ use salvajocs_core::storage::SnapshotInfo;
 
 use super::*;
 
-/// The stats of a game whose last backup, of `size`, is from 2026-11-19 14:02 UTC, or of a game
+fn last_backup() -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(1_795_096_920)
+}
+
+/// The stats of a game whose last backup, of `size`, is from [`last_backup`], or of a game
 /// with only a safety backup.
 fn stats(last: bool, size: Option<u64>) -> BackupStats {
-    let time = UNIX_EPOCH + Duration::from_secs(1_795_096_920);
+    let time = last_backup();
     let mut tags = vec!["salvajocs".to_owned(), "game:game".to_owned()];
     if !last {
         tags.push("pre-restore".to_owned());
@@ -29,7 +33,10 @@ fn a_backed_up_game_shows_its_last_backup_and_space() {
     let line = backup_line(Some(&stats), Some(Ok(3_250_586)), SortKey::Name);
     assert_eq!(
         line.text(),
-        "Last backup 2026-11-19 14:02 UTC, 980.0 KiB. All backups use 3.1 MiB."
+        format!(
+            "Last backup {}, 980.0 KiB. All backups use 3.1 MiB.",
+            format_time(last_backup())
+        )
     );
     assert!(emphasized(&line).is_empty());
 }
@@ -40,7 +47,7 @@ fn the_sorted_figure_is_emphasized() {
     let line = |by| backup_line(Some(&stats), Some(Ok(2048)), by);
     assert_eq!(
         emphasized(&line(SortKey::LastBackup)),
-        ["2026-11-19 14:02 UTC"]
+        [format_time(last_backup())]
     );
     assert_eq!(emphasized(&line(SortKey::LastBackupSize)), ["1.0 KiB"]);
     assert_eq!(emphasized(&line(SortKey::SpaceUsed)), ["2.0 KiB"]);
@@ -52,7 +59,10 @@ fn missing_figures_say_so() {
     let computing = backup_line(Some(&no_size), None, SortKey::Name);
     assert_eq!(
         computing.text(),
-        "Last backup 2026-11-19 14:02 UTC, size unknown. All backups use …"
+        format!(
+            "Last backup {}, size unknown. All backups use …",
+            format_time(last_backup())
+        )
     );
 
     let failed = backup_line(Some(&no_size), Some(Err("broken".into())), SortKey::Name);
@@ -74,32 +84,34 @@ fn a_game_with_only_safety_backups_or_none_has_no_backup() {
 
 #[test]
 fn the_restore_line_puts_the_sorted_figure_first() {
+    let date = format_date(last_backup());
     let stats = stats(true, Some(1_003_520));
     let line = |by| restore_line(&stats, Some(Ok(3_250_586)), by);
     let name = line(SortKey::Name);
-    assert_eq!(name.text(), "2026-11-19, 980.0 KiB, 3.1 MiB used");
+    assert_eq!(name.text(), format!("{date}, 980.0 KiB, 3.1 MiB used"));
     assert!(emphasized(&name).is_empty());
     let size = line(SortKey::LastBackupSize);
-    assert_eq!(size.text(), "980.0 KiB, 2026-11-19, 3.1 MiB used");
+    assert_eq!(size.text(), format!("980.0 KiB, {date}, 3.1 MiB used"));
     assert_eq!(emphasized(&size), ["980.0 KiB"]);
     let space = line(SortKey::SpaceUsed);
-    assert_eq!(space.text(), "3.1 MiB used, 2026-11-19, 980.0 KiB");
+    assert_eq!(space.text(), format!("3.1 MiB used, {date}, 980.0 KiB"));
     assert_eq!(emphasized(&space), ["3.1 MiB used"]);
-    assert!(
-        name.hover
-            .starts_with("Last backup 2026-11-19 14:02 UTC, 980.0 KiB.")
-    );
+    assert!(name.hover.starts_with(&format!(
+        "Last backup {}, 980.0 KiB.",
+        format_time(last_backup())
+    )));
 }
 
 #[test]
 fn the_restore_line_marks_missing_figures() {
+    let date = format_date(last_backup());
     let no_size = stats(true, None);
     let computing = restore_line(&no_size, None, SortKey::Name);
-    assert_eq!(computing.text(), "2026-11-19, … used");
+    assert_eq!(computing.text(), format!("{date}, … used"));
     assert!(computing.hover.contains("size unknown"));
 
     let failed = restore_line(&no_size, Some(Err("broken".into())), SortKey::Name);
-    assert_eq!(failed.text(), "2026-11-19, ? used");
+    assert_eq!(failed.text(), format!("{date}, ? used"));
     assert!(failed.hover.contains("broken"));
 
     let safety = restore_line(&stats(false, None), Some(Ok(1024)), SortKey::Name);

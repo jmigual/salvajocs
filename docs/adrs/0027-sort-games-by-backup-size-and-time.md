@@ -84,8 +84,8 @@ What rustic_core 0.13.0 offers:
     Z", "Largest first", "Newest first" and their reverses). On the Backup tab it sits below the
     status lines, not in the header row, which has no room at the minimum window size. On the
     Restore tab it sits below Select all and Deselect all in the sidebar.
-  - The Backup tab shows one weak line under each game's title: `Last backup 2026-11-19 14:02
-    UTC, 980.0 KiB. All backups use 3.1 MiB.`, or `No backup.`, or `No backup. Safety backups
+  - The Backup tab shows one weak line under each game's title: `Last backup 2026-11-19 14:02,
+    980.0 KiB. All backups use 3.1 MiB.`, or `No backup.`, or `No backup. Safety backups
     use 1.0 MiB.` The sorted figure is in the normal text color. No line shows until the
     figures are known.
   - The Restore sidebar shows a second, truncated line under each title with the sorted figure

@@ -27,9 +27,9 @@ walks through those steps and explains how to undo a restore. Back to the
    See [Which backup this PC is in sync with](#which-backup-this-pc-is-in-sync-with). A game
    with no arrow is one this PC has no record for, or whose newest backup is the one it last
    synced with.
-2. Click a game. The **Snapshot** list shows its backups, newest first, as `time, host`. A backup
-   made by a restore adds `, pre-restore`. The newest backup that is not a `pre-restore` one is
-   preselected.
+2. Click a game. The **Snapshot** list shows its backups, newest first, as `time, host`, with the
+   time in this PC's time zone. A backup made by a restore adds `, pre-restore`. The newest backup
+   that is not a `pre-restore` one is preselected.
 3. Choose where to restore (see below). A prefix path you type applies when you press Enter or
    leave the field.
 4. The **Plan** shows by itself, read from the backup's file list. Nothing is downloaded or

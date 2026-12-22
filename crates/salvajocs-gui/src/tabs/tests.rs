@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 use super::*;
 
@@ -12,23 +12,12 @@ fn sizes_use_binary_units() {
 }
 
 #[test]
-fn times_read_as_utc_dates() {
+fn times_are_in_the_given_time_zone() {
     let at = |secs| UNIX_EPOCH + Duration::from_secs(secs);
-    assert_eq!(format_time(at(0)), "1970-01-01 00:00 UTC");
-    assert_eq!(format_time(at(1_709_210_096)), "2024-02-29 12:34 UTC");
-    assert_eq!(format_time(at(1_798_761_540)), "2026-12-31 23:59 UTC");
-}
-
-#[test]
-fn times_can_show_seconds() {
-    let at = |secs| UNIX_EPOCH + Duration::from_secs(secs);
-    assert_eq!(format_time_seconds(at(0)), "1970-01-01 00:00:00 UTC");
-    assert_eq!(
-        format_time_seconds(at(1_709_210_096)),
-        "2024-02-29 12:34:56 UTC"
-    );
-    assert_eq!(
-        format_time_seconds(at(1_798_761_599)),
-        "2026-12-31 23:59:59 UTC"
-    );
+    let madrid = TimeZone::posix("CET-1CEST,M3.5.0,M10.5.0/3").unwrap();
+    let format = |secs| format_in(at(secs), madrid.clone(), "%Y-%m-%d %H:%M:%S");
+    assert_eq!(format(0), "1970-01-01 01:00:00");
+    // In summer, and a date that is already the next one there.
+    assert_eq!(format(1_720_000_000), "2024-07-03 11:46:40");
+    assert_eq!(format(1_798_758_000), "2027-01-01 00:00:00");
 }

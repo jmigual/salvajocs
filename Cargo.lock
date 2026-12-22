@@ -6041,6 +6041,7 @@ dependencies = [
  "dirs 7.0.0",
  "eframe",
  "egui_kittest",
+ "jiff",
  "rfd",
  "rustic_backend",
  "rustic_core",

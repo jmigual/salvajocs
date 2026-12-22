@@ -25,6 +25,7 @@ use salvajocs_core::storage::{Compression, RepoLocation, SnapshotInfo, Storage};
 
 use super::delete::describe_delete_error;
 use super::dirs::own_dir;
+use super::pick::snapshot_label;
 use super::plan::{Fetched, Prepared, Preview};
 use super::run::{Restored, describe_run_error};
 use super::*;
@@ -981,9 +982,10 @@ fn a_pick_edited_while_detection_runs_drops_what_the_default_said() {
     harness.get_by_label("Snapshot").click();
     harness.step();
     harness.step();
-    let mut options = harness.query_all_by_label_contains(" UTC, ");
-    options.nth(1).expect("both snapshots are listed").click();
-    drop(options);
+    // Both can read the same, and the older is below.
+    let older = snapshot_label(&harness.state().0.games[0].snapshots[1]);
+    let options = harness.query_all_by_label(&older);
+    options.last().expect("both snapshots are listed").click();
     harness.step();
     assert!(harness.state().0.detecting.is_some());
     harness.get_by_label("Native Linux build").click();

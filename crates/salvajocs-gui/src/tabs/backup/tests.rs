@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use eframe::egui::Role;
 use egui_kittest::Harness;
@@ -23,6 +23,7 @@ use crate::env::{Env, MemorySecrets};
 use crate::state::lock_storage;
 use crate::status_bar;
 use crate::tabs::format_date;
+use crate::tabs::format_time;
 use crate::tabs::tree::Badge;
 use crate::theme;
 
@@ -268,7 +269,7 @@ fn the_newest_backup_of_this_pc_is_not_named_like_another_pc() {
         }
         preview
     };
-    let date = "1970-01-01 00:00 UTC";
+    let date = format_time(UNIX_EPOCH);
 
     let newest = snapshot_from("here");
     let mut counts = changes::Counts::default();
@@ -389,7 +390,7 @@ fn of_the_other_build(
 #[test]
 fn a_backup_of_the_other_build_says_how_its_folders_were_matched() {
     let (game, all) = (game(&[1], false, 0), GameSettings::default());
-    let date = "1970-01-01 00:00 UTC";
+    let date = format_time(UNIX_EPOCH);
 
     let matched = of_the_other_build(compared(FileState::Same), Vec::new(), &[]);
     assert_eq!(
@@ -433,11 +434,11 @@ fn registry_keys_across_builds_promise_a_backup() {
     let preview = of_the_other_build(compared(FileState::Same), Vec::new(), &[]);
     let next = next_backup(&game, &preview, &all).unwrap();
     assert_eq!(next.glyph(), Some(icons::EQUALS));
-    assert!(sentence(&next).starts_with(
-        "No changes to the files since the backup from there, 1970-01-01 00:00 UTC, but a backup \
-         will be made, as that backup is from the other build and the registry keys are not \
-         compared"
-    ));
+    let date = format_time(UNIX_EPOCH);
+    assert!(sentence(&next).starts_with(&format!(
+        "No changes to the files since the backup from there, {date}, but a backup will be made, \
+         as that backup is from the other build and the registry keys are not compared"
+    )));
     // Every key unticked: the backup stores no registry, so the skip is promised.
     let mut unticked = GameSettings::default();
     unticked.registry.insert(KEY.into(), false);
@@ -452,7 +453,7 @@ fn registry_keys_across_builds_promise_a_backup() {
 fn the_preview_says_what_the_next_backup_would_do() {
     let (game, all) = (game(&[1], false, 0), GameSettings::default());
     let text = |preview: &Preview| preview_text(&game, preview, &all);
-    let date = "1970-01-01 00:00 UTC";
+    let date = format_time(UNIX_EPOCH);
 
     assert_eq!(
         text(&compared(FileState::Changed)).unwrap(),
@@ -520,10 +521,13 @@ fn without_a_hash_list_the_preview_does_not_promise_a_skip() {
     if let Ok(Some(baseline)) = &mut preview {
         baseline.newest.hashes = None;
     }
+    let date = format_time(UNIX_EPOCH);
     assert_eq!(
         preview_text(&game, &preview, &GameSettings::default()).unwrap(),
-        "No changes since the backup from there, 1970-01-01 00:00 UTC, but a backup will be made, \
-         as it has no list of hashes"
+        format!(
+            "No changes since the backup from there, {date}, but a backup will be made, as it has \
+             no list of hashes"
+        )
     );
 }
 
@@ -539,7 +543,7 @@ fn a_backup_made_anyway_is_judged_against_the_base_too() {
         }
         preview
     };
-    let date = "1970-01-01 00:00 UTC";
+    let date = format_time(UNIX_EPOCH);
 
     let ahead = unhashed(Some(sync::Base::new("there-id".into(), None)));
     assert!(matches!(
@@ -578,9 +582,10 @@ fn a_change_judged_by_mtime_says_so() {
         hint(Some(&preview), "Home/save", Badge::Changed),
         "Changed since the backup"
     );
+    let date = format_time(UNIX_EPOCH);
     assert_eq!(
         preview_text(&game, &preview, &all).unwrap(),
-        "1 changed since the backup from there, 1970-01-01 00:00 UTC"
+        format!("1 changed since the backup from there, {date}")
     );
 
     if let Ok(Some(baseline)) = &mut preview {
@@ -593,7 +598,7 @@ fn a_change_judged_by_mtime_says_so() {
     );
     assert_eq!(
         preview_text(&game, &preview, &all).unwrap(),
-        format!("1 changed since the backup from there, 1970-01-01 00:00 UTC {note}")
+        format!("1 changed since the backup from there, {date} {note}")
     );
 }
 
@@ -665,7 +670,7 @@ fn counts(new: usize, changed: usize, removed: usize, unknown: usize) -> changes
 #[test]
 fn the_compare_line_says_how_this_pcs_saves_differ_from_the_backup() {
     let newest = snapshot_from("there");
-    let date = "1970-01-01 00:00 UTC";
+    let date = format_time(UNIX_EPOCH);
     let line = |next| compare_line(&next, false).unwrap().0;
     let behind = |counts| Next::Behind {
         newest: &newest,
@@ -794,9 +799,10 @@ fn a_file_that_could_not_be_compared_is_shown_and_never_skipped() {
     let game = game(&[1], false, 0);
     let all = GameSettings::default();
     let preview = compared(FileState::Unknown("denied".into()));
+    let date = format_time(UNIX_EPOCH);
     assert_eq!(
         preview_text(&game, &preview, &all).unwrap(),
-        "1 could not be compared since the backup from there, 1970-01-01 00:00 UTC"
+        format!("1 could not be compared since the backup from there, {date}")
     );
     assert_eq!(
         badges(&game, Some(&preview), &all)("Home/save"),

@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 use eframe::egui::{self, Label, RichText, ScrollArea, Ui};
+use jiff::Timestamp;
 use salvajocs_core::changes::BackedUp;
 use salvajocs_core::changes::details::{
     self, BackupHash, Content, FileDetails, Hunk, LineEndings, LineKind, LocalFile, TEXT_CAP,
@@ -211,10 +212,12 @@ impl Details {
                 row(ui, &widths, "Size", same_size, local_size, size);
 
                 let modified = here(&|file| time(file.modified));
-                // Only a time that both copies have can differ.
+                // Only a time that both copies have can differ. Compared by the second shown, but
+                // not as text: an hour repeats when summer time ends.
+                let secs = |time| Timestamp::try_from(time).ok().map(Timestamp::as_second);
                 let same_time = backup.modified.and_then(|there| {
                     let here = local.ok()?.modified?;
-                    Some(format_time_seconds(here) == format_time_seconds(there))
+                    Some(secs(here) == secs(there))
                 });
                 let there = Value::text(time(backup.modified));
                 row(ui, &widths, "Modified", same_time, modified, there);

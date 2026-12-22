@@ -22,6 +22,7 @@ All notable changes to salvajocs. The format follows
   one by one.
 - In the Restore tab, **Browse** is beside the prefix field, and **Delete all backups** is beside
   the game's name instead of between the steps of a restore.
+- Times are in this PC's time zone instead of UTC.
 
 ### Fixed
 
