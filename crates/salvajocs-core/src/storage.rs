@@ -1,5 +1,6 @@
 //! Repository storage over `rustic_core` (ADR-0003). The only module that names rustic types.
 
+mod folders;
 mod monitor;
 mod rclone;
 mod rest_url;
@@ -11,6 +12,7 @@ use std::fs;
 use std::io;
 use std::iter;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use rustic_backend::{BackendOptions, choose::SupportedBackend, util::location_to_type_and_path};
@@ -21,6 +23,7 @@ use rustic_core::{
     repofile::{IndexFile, Node, SnapshotFile as RusticSnapshot, SnapshotId},
 };
 
+use folders::ByFolder;
 use monitor::Watch;
 pub use monitor::{Activity, CleanupStep, CleanupTask, Monitor};
 use rclone::Rclone;
@@ -201,6 +204,13 @@ impl RepoLocation {
         }
     }
 
+    fn is_webdav(&self) -> bool {
+        matches!(
+            location_to_type_and_path(&self.repository),
+            Ok((SupportedBackend::OpenDAL, service)) if service.as_str() == "webdav"
+        )
+    }
+
     /// Whether "no config file" from this location proves there is no repository. The local
     /// filesystem is checked directly and OpenDAL reports only "not found" as absent. REST (and
     /// rclone, which serves REST) reads every non-2xx answer, a refused login included, as "no
@@ -213,8 +223,12 @@ impl RepoLocation {
     }
 
     /// The backends for rustic. An `rclone:` location is served by an rclone started here, which
-    /// is returned too: rustic reaches it as a REST server and it stops when dropped.
-    fn backends(&self) -> Result<(RepositoryBackends, Option<Rclone>), StorageError> {
+    /// is returned too: rustic reaches it as a REST server and it stops when dropped. `watch`
+    /// follows every request.
+    fn backends(
+        &self,
+        watch: &Watch,
+    ) -> Result<(RepositoryBackends, Option<Rclone>), StorageError> {
         let mut options = self.options.clone();
         let password = options.remove(REST_PASSWORD_KEY);
         let (repository, rclone) = match (location_to_type_and_path(&self.repository), &password) {
@@ -231,9 +245,9 @@ impl RepoLocation {
         if self.local_dir().is_none() {
             (options.entry("timeout".into())).or_insert_with(|| REQUEST_TIMEOUT.into());
         }
-        let backends = BackendOptions::default()
+        let mut backends = BackendOptions::default()
             .repository(repository)
-            .options(options)
+            .options(options.clone())
             .to_backends()
             .map_err(|err| {
                 // rustic quotes the URL, password included, when it cannot parse it.
@@ -247,7 +261,11 @@ impl RepoLocation {
                     secrets.fold(text, |text, secret| rest_url::mask_password(&text, secret)),
                 )
             })?;
-        Ok((backends, rclone))
+        if self.is_webdav() {
+            let by_folder = ByFolder::new(backends.repository(), options, watch.clone());
+            backends = RepositoryBackends::new(Arc::new(by_folder), None);
+        }
+        Ok((watch.backends(&backends), rclone))
     }
 }
 
@@ -457,7 +475,7 @@ fn has_config(location: &RepoLocation, repo: &Repository<()>) -> Result<bool, St
 /// Inspects `location` with `password` (empty means no password). Never treats an unreadable
 /// location as [`RepoState::Missing`].
 pub fn probe(location: &RepoLocation, password: &str) -> RepoState {
-    let (backends, _rclone) = match location.backends() {
+    let (backends, _rclone) = match location.backends(&Watch::default()) {
         Ok(backends) => backends,
         Err(err) => return probe_failed(err),
     };
@@ -512,9 +530,8 @@ impl Storage {
         if let Some(level) = compression.config_level()? {
             config = config.set_compression(level);
         }
-        let (backends, rclone) = location.backends()?;
         let watch = Watch::default();
-        let backends = watch.backends(&backends);
+        let (backends, rclone) = location.backends(&watch)?;
         let repo = watched_repository(&backends, &watch)?
             .init(
                 &Credentials::password(password),
@@ -532,7 +549,8 @@ impl Storage {
     /// [`StorageError::Backend`] instead, so a refused login is not taken for a missing repository.
     /// A login the server refuses with HTTP 401 or 403 is [`StorageError::LoginRefused`].
     pub fn open(location: &RepoLocation, password: &str) -> Result<Self, StorageError> {
-        let (backends, rclone) = location.backends()?;
+        let watch = Watch::default();
+        let (backends, rclone) = location.backends(&watch)?;
         if !has_config(location, &repository(&backends)?)? {
             return Err(if location.proves_absence() {
                 StorageError::Missing
@@ -543,8 +561,6 @@ impl Storage {
                 )
             });
         }
-        let watch = Watch::default();
-        let backends = watch.backends(&backends);
         let repo = open_indexed(&backends, password, &watch)?;
         Ok(Self::new(backends, password, repo, watch, rclone))
     }

@@ -141,6 +141,7 @@ fn cleanup_step(step: CleanupStep) -> Option<String> {
     Some(match step.task {
         CleanupTask::Forget => format!("removed {}", of("backup")),
         CleanupTask::FindUsed => format!("checked {}", of("kept backup")),
+        CleanupTask::List => format!("checked {}", of("folder")),
         CleanupTask::Repack => {
             format!("repacked {} of {}", format_size(done), format_size(total))
         }

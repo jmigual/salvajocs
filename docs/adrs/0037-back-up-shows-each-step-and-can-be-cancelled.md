@@ -3,7 +3,8 @@
 **Status:** Accepted (the user's OK, 2026-12-16)
 **Date:** 2026-12-16
 **Amends:** ADR-0010 (progress of a backup run)
-**Amended:** 2026-12-22: the cleanup shows its steps.
+**Amended:** 2026-12-22: the cleanup shows its steps, and a WebDAV repository's data folders are
+listed 8 at a time.
 
 ## Context
 
@@ -35,6 +36,10 @@ app.
   another game and skips the cleanup. Once the cleanup starts, it cannot be cancelled.
 - The cleanup shows its step and how far it is (`CleanupStep`). rustic names its steps only by
   text, so `CleanupTask::of` matches those texts and a test runs a real prune to check them.
+- A prune lists all packs. OpenDAL does that on WebDAV with one request per folder of `data/`, 257
+  in a row, because servers such as Nextcloud refuse a listing of the whole tree. `ByFolder` lists 8
+  folders at a time instead, or as many as `connections` allows if that is lower. What the prune
+  keeps and deletes does not change.
 
 ## Alternatives considered
 
@@ -48,8 +53,17 @@ app.
 - **Count the bytes of the upload itself:** rustic hands a whole pack to the HTTP client, which
   reports nothing until the server answers. It needs an uploader of our own per service.
 
+- **Skip the prune while the marked packs are too young to delete:** most backups would end sooner,
+  but a pack another PC's backup reused after it was marked would stay unrestorable for up to 23 h
+  (ADR-0015).
+- **An OpenDAL operator of our own to list the folders:** it would reuse its connections, but needs
+  a copy of rustic's HTTP options (certificates, timeouts), and two more dependencies.
+
 ## Consequences
 
+- Each folder is listed through a backend of its own, so each opens a new connection.
+- As before, a folder that cannot be listed after rustic's retries counts as empty. The prune then
+  stops before it changes anything if a pack in use seems missing.
 - A pack left behind can still reach the repository. No index names it, and a later prune removes
   it, as after a crash.
 - The speed counts all the traffic of the busiest card, so another program's upload can hide a slow

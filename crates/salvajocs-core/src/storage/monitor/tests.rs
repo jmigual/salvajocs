@@ -178,7 +178,7 @@ fn every_step_of_a_real_cleanup_is_known_by_its_name() {
     storage.backup_dir(&src, "/a", &["a"], "", false).unwrap();
 
     let names = Names::default();
-    let (backends, _) = location.backends().unwrap();
+    let (backends, _) = location.backends(&Watch::default()).unwrap();
     let repo =
         Repository::new_with_progress(&RepositoryOptions::default(), &backends, names.clone())
             .and_then(|repo| repo.open(&Credentials::password("")))

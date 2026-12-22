@@ -8,8 +8,10 @@ All notable changes to salvajocs. The format follows
 
 ### Changed
 
+- Removing old backups is faster on a WebDAV server: the app looks through 8 folders of the
+  repository at a time instead of one. A lower `connections` option still holds.
 - While a backup removes old backups, the bar shows each step and how far it is, such as
-  **Removing old backups: deleted 3 of 12 files**.
+  **Removing old backups: checked 120 of 256 folders**.
 
 ## [0.13.0] - 2026-12-22
 

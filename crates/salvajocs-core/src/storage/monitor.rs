@@ -62,7 +62,8 @@ pub enum CleanupTask {
     Forget,
     /// The data the kept backups use is looked up, counted by backup.
     FindUsed,
-    /// The data files are listed; the total stays 0.
+    /// The data files are listed, counted by folder; the total stays 0 where the server lists all
+    /// at once.
     List,
     /// Data still in use is copied out of files that are mostly unused, counted in bytes.
     Repack,
@@ -270,6 +271,20 @@ impl Watch {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// Sets how much the running step of the cleanup has to do.
+    pub(super) fn step_length(&self, total: u64) {
+        if let Some(monitor) = self.get() {
+            monitor.step(|step| step.total = total);
+        }
+    }
+
+    /// Notes that the running step of the cleanup did `inc` more.
+    pub(super) fn step_inc(&self, inc: u64) {
+        if let Some(monitor) = self.get() {
+            monitor.step(|step| step.done += inc);
+        }
     }
 
     /// `backends` with every request reported to this watch.

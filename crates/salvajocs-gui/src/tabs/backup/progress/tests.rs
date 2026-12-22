@@ -80,6 +80,7 @@ fn each_step_of_the_cleanup_says_how_far_it_is() {
     for (task, expected) in [
         (CleanupTask::Forget, "removed 3 of 12 backups"),
         (CleanupTask::FindUsed, "checked 3 of 12 kept backups"),
+        (CleanupTask::List, "checked 3 of 12 folders"),
         (CleanupTask::Delete, "deleted 3 of 12 files"),
     ] {
         assert_eq!(line(task, 3, 12).as_deref(), Some(expected));

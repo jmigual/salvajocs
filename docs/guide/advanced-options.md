@@ -58,7 +58,7 @@ lowercase, and they must be typed in lowercase: unlike the service keys, `Retry`
 | Backend | Key | Value | What it does |
 | --- | --- | --- | --- |
 | Services | `retry` | `default`, `false` or a whole number. Default `5`. | How many times a failed request is retried. `false` means 0. |
-| Services | `connections` | A whole number, at least 1. Default: no limit. | The most requests at the same time. |
+| Services | `connections` | A whole number, at least 1. Default: no limit. | The most requests at the same time. On WebDAV, the data folders are listed 8 at a time, or fewer if this is lower. |
 | Services | `throttle` | `bandwidth,burst`, each a size such as `10MiB`. Both are needed, neither can be `0`, and each must be under 4 GiB. | Limits the upload speed, in bytes per second. Reads are not limited. A single write larger than the burst fails, and a pack is written in one call, so the burst must be at least the largest pack: tens of MiB. For example `10MiB,256MiB`. |
 | REST server, rclone remote | `retry` | As above. | As above, for the REST requests. |
 | Services, REST server, rclone remote | `timeout` | A duration: `30s`, `10m`, `2h 30m` or `PT30S`. Default `1h`. | How long one HTTP request may take, such as the upload of one pack. A negative value sets a timeout of zero, so every request fails. |

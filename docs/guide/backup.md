@@ -402,9 +402,9 @@ so no old backup was removed". If the cleanup stops partway, **Cleanup did not f
 why, and **Removed N old backups** counts those that are gone, even if it stopped while removing
 them; this backup's snapshots are stored all the same.
 
-Meanwhile the bar shows each step and how far it is, such as **Removing old backups: deleted 3
-of 12 files**. The step also runs when no backup is due to go, while data of backups removed
-earlier waits to be deleted.
+Meanwhile the bar shows each step and how far it is, such as **Removing old backups: checked 120
+of 256 folders**. A repository always has 256 data folders, however small it is. The step also
+runs when no backup is due to go, while data of backups removed earlier waits to be deleted.
 
 A server that makes the repository append-only by itself, such as `rest-server --append-only`,
 does not mark the repository as append-only, so salvajocs cannot tell. The cleanup then fails
