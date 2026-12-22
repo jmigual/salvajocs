@@ -37,6 +37,7 @@ struct Work {
     total: u64,
     uploading: u64,
     uploaded: u64,
+    cleanup: Option<CleanupStep>,
     moved: Instant,
 }
 
@@ -47,8 +48,60 @@ impl Default for Work {
             total: 0,
             uploading: 0,
             uploaded: 0,
+            cleanup: None,
             moved: Instant::now(),
         }
+    }
+}
+
+/// What a cleanup is doing: one step of forgetting backups and of the prune after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CleanupTask {
+    /// Backups are removed, counted one by one.
+    Forget,
+    /// The data the kept backups use is looked up, counted by backup.
+    FindUsed,
+    /// The data files are listed; the total stays 0.
+    List,
+    /// Data still in use is copied out of files that are mostly unused, counted in bytes.
+    Repack,
+    /// Files nothing uses any more are deleted, counted one by one.
+    Delete,
+}
+
+impl CleanupTask {
+    /// The step rustic names `prefix`, if it is worth telling.
+    fn of(prefix: &str) -> Option<Self> {
+        Some(match prefix {
+            "removing snapshots..." => Self::Forget,
+            "finding used blobs..." => Self::FindUsed,
+            "getting packs from repository..." => Self::List,
+            "repacking..." => Self::Repack,
+            "removing old index files..."
+            | "removing old data packs..."
+            | "removing old tree packs..." => Self::Delete,
+            _ => return None,
+        })
+    }
+}
+
+/// How far a [`CleanupTask`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CleanupStep {
+    /// What is done.
+    pub task: CleanupTask,
+    /// How much of it is done.
+    pub done: u64,
+    /// How much there is to do; 0 while that is not known.
+    pub total: u64,
+}
+
+impl CleanupStep {
+    /// A step that did `done` of `total`.
+    pub fn new(task: CleanupTask, done: u64, total: u64) -> Self {
+        Self { task, done, total }
     }
 }
 
@@ -64,6 +117,8 @@ pub struct Activity {
     pub uploading: u64,
     /// The bytes of the uploads the repository confirmed for the game being stored.
     pub uploaded: u64,
+    /// The step of the cleanup that runs, if one does.
+    pub cleanup: Option<CleanupStep>,
     /// How long ago the work last moved on.
     pub idle: Duration,
 }
@@ -76,6 +131,7 @@ impl Activity {
             total,
             uploading,
             uploaded: 0,
+            cleanup: None,
             idle,
         }
     }
@@ -112,6 +168,7 @@ impl Monitor {
             total: work.total,
             uploading: work.uploading,
             uploaded: work.uploaded,
+            cleanup: work.cleanup,
             idle: work.moved.elapsed(),
         }
     }
@@ -125,6 +182,15 @@ impl Monitor {
     pub(crate) fn next_game(&self) {
         let mut work = self.work();
         (work.read, work.total, work.uploaded) = (0, 0, 0);
+        work.moved = Instant::now();
+    }
+
+    /// Changes the running step of the cleanup, if there is one.
+    fn step(&self, change: impl FnOnce(&mut CleanupStep)) {
+        let mut work = self.work();
+        if let Some(step) = &mut work.cleanup {
+            change(step);
+        }
         work.moved = Instant::now();
     }
 
@@ -234,11 +300,42 @@ impl Watch {
 }
 
 impl ProgressBars for Watch {
-    fn progress(&self, progress_type: ProgressType, _prefix: &str) -> Progress {
-        match (progress_type, self.get()) {
-            (ProgressType::Bytes, Some(monitor)) => Progress::new(Bytes(monitor)),
+    fn progress(&self, progress_type: ProgressType, prefix: &str) -> Progress {
+        let Some(monitor) = self.get() else {
+            return Progress::hidden();
+        };
+        if let Some(task) = CleanupTask::of(prefix) {
+            monitor.work().cleanup = Some(CleanupStep::new(task, 0, 0));
+            return Progress::new(Step(monitor));
+        }
+        match progress_type {
+            ProgressType::Bytes => Progress::new(Bytes(monitor)),
             _ => Progress::hidden(),
         }
+    }
+}
+
+/// Counts a step of the cleanup into a [`Monitor`].
+#[derive(Debug)]
+struct Step(Monitor);
+
+impl RusticProgress for Step {
+    fn is_hidden(&self) -> bool {
+        false
+    }
+
+    fn set_length(&self, len: u64) {
+        self.0.step(|step| step.total = len);
+    }
+
+    fn set_title(&self, _title: &str) {}
+
+    fn inc(&self, inc: u64) {
+        self.0.step(|step| step.done += inc);
+    }
+
+    fn finish(&self) {
+        self.0.work().cleanup = None;
     }
 }
 

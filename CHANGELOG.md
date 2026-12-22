@@ -6,6 +6,11 @@ All notable changes to salvajocs. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- While a backup removes old backups, the bar shows each step and how far it is, such as
+  **Removing old backups: deleted 3 of 12 files**.
+
 ## [0.13.0] - 2026-12-22
 
 ### Added

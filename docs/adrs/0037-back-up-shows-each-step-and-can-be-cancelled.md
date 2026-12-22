@@ -3,6 +3,7 @@
 **Status:** Accepted (the user's OK, 2026-12-16)
 **Date:** 2026-12-16
 **Amends:** ADR-0010 (progress of a backup run)
+**Amended:** 2026-12-22: the cleanup shows its steps.
 
 ## Context
 
@@ -32,6 +33,8 @@ app.
   waited for, so the run always knows which games are stored.
 - A cancelled run keeps the games already stored and records their bases. It writes no snapshot of
   another game and skips the cleanup. Once the cleanup starts, it cannot be cancelled.
+- The cleanup shows its step and how far it is (`CleanupStep`). rustic names its steps only by
+  text, so `CleanupTask::of` matches those texts and a test runs a real prune to check them.
 
 ## Alternatives considered
 

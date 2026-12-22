@@ -146,7 +146,7 @@ impl BackupTab {
             } else if progress.sending {
                 ui.label("Saving the custom games and rules to the repository");
             } else if progress.cleaning {
-                ui.label("Removing old backups");
+                ui.add(Label::new(progress.cleaning_line()).truncate());
             } else if scanning {
                 ui.label(format!("Checked {checked} of {}", count(games, "game")));
             } else {

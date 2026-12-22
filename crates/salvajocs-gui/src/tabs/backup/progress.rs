@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use salvajocs_core::storage::{Activity, Monitor};
+use salvajocs_core::storage::{Activity, CleanupStep, CleanupTask, Monitor};
 use salvajocs_core::uplink::Speed;
 
 use super::results::GameResult;
@@ -68,6 +68,15 @@ impl Progress {
         }
     }
 
+    /// What the cleanup after the games does now.
+    pub(super) fn cleaning_line(&self) -> String {
+        let step = self.monitor.activity().cleanup.and_then(cleanup_step);
+        step.map_or_else(
+            || "Removing old backups".into(),
+            |step| format!("Removing old backups: {step}"),
+        )
+    }
+
     /// The share of the games done, or compared while they are compared.
     pub(super) fn share(&self) -> f32 {
         let (done, total) = match &self.doing {
@@ -120,6 +129,24 @@ impl Progress {
             ),
         })
     }
+}
+
+/// How far a step of the cleanup is; `None` until its size is known.
+fn cleanup_step(step: CleanupStep) -> Option<String> {
+    let CleanupStep { done, total, .. } = step;
+    if total == 0 {
+        return None;
+    }
+    let of = |things| format!("{done} of {}", count(total as usize, things));
+    Some(match step.task {
+        CleanupTask::Forget => format!("removed {}", of("backup")),
+        CleanupTask::FindUsed => format!("checked {}", of("kept backup")),
+        CleanupTask::Repack => {
+            format!("repacked {} of {}", format_size(done), format_size(total))
+        }
+        CleanupTask::Delete => format!("deleted {}", of("file")),
+        _ => return None,
+    })
 }
 
 /// How much of the game being saved is done; `None` until its size is known.

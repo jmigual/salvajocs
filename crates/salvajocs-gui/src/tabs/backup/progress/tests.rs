@@ -74,6 +74,24 @@ fn a_backup_that_stands_still_says_so_after_half_a_minute() {
     );
 }
 
+#[test]
+fn each_step_of_the_cleanup_says_how_far_it_is() {
+    let line = |task, done, total| cleanup_step(CleanupStep::new(task, done, total));
+    for (task, expected) in [
+        (CleanupTask::Forget, "removed 3 of 12 backups"),
+        (CleanupTask::FindUsed, "checked 3 of 12 kept backups"),
+        (CleanupTask::Delete, "deleted 3 of 12 files"),
+    ] {
+        assert_eq!(line(task, 3, 12).as_deref(), Some(expected));
+        assert_eq!(line(task, 0, 0), None, "{task:?} of unknown size");
+    }
+    assert_eq!(
+        line(CleanupTask::Repack, 3 * MIB, 12 * MIB).as_deref(),
+        Some("repacked 3.0 MiB of 12.0 MiB")
+    );
+    assert_eq!(Progress::default().cleaning_line(), "Removing old backups");
+}
+
 fn uploading_at(per_second: u64, left: u64) -> Progress {
     Progress {
         total: 1,

@@ -1,6 +1,10 @@
+use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
+use rustic_core::{Credentials, LimitOption, PruneOptions, Repository, RepositoryOptions};
+
 use super::*;
+use crate::storage::{Compression, RepoLocation, Storage};
 
 /// A backend whose writes say they started, then wait until told to go on, like a server that
 /// does not answer.
@@ -143,4 +147,67 @@ fn sealed_work_cannot_be_cancelled_and_cancelled_work_cannot_be_sealed() {
     cancelled.cancel();
     assert!(!cancelled.seal());
     assert!(cancelled.is_cancelled());
+}
+
+/// Keeps the names rustic gives its steps.
+#[derive(Debug, Clone, Default)]
+struct Names(Arc<Mutex<Vec<String>>>);
+
+impl ProgressBars for Names {
+    fn progress(&self, _progress_type: ProgressType, prefix: &str) -> Progress {
+        self.0.lock().unwrap().push(prefix.to_owned());
+        Progress::hidden()
+    }
+}
+
+#[test]
+fn every_step_of_a_real_cleanup_is_known_by_its_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("save");
+    std::fs::create_dir_all(&src).unwrap();
+    let location = RepoLocation::new(
+        tmp.path().join("repo").to_str().unwrap().to_owned(),
+        BTreeMap::new(),
+    );
+    let mut storage = Storage::init(&location, "", Compression::Default).unwrap();
+    std::fs::write(src.join("kept.sav"), "kept").unwrap();
+    std::fs::write(src.join("old.sav"), "old").unwrap();
+    let old = storage.backup_dir(&src, "/a", &["a"], "", false).unwrap();
+    std::fs::remove_file(src.join("old.sav")).unwrap();
+    storage.reindex().unwrap();
+    storage.backup_dir(&src, "/a", &["a"], "", false).unwrap();
+
+    let names = Names::default();
+    let (backends, _) = location.backends().unwrap();
+    let repo =
+        Repository::new_with_progress(&RepositoryOptions::default(), &backends, names.clone())
+            .and_then(|repo| repo.open(&Credentials::password("")))
+            .unwrap();
+    repo.delete_snapshots(&[old.unwrap().id.parse().unwrap()])
+        .unwrap();
+    let mut options = PruneOptions::default();
+    options.max_repack = LimitOption::Unlimited;
+    options.max_unused = LimitOption::Size(Default::default());
+    options.keep_delete = Default::default();
+    // The first prune marks the old packs, the second deletes them.
+    for _ in 0..2 {
+        let plan = repo.prune_plan(&options).unwrap();
+        repo.prune(&options, plan).unwrap();
+        // rustic counts the age of a mark in whole seconds.
+        thread::sleep(Duration::from_millis(1100));
+    }
+
+    let names = names.0.lock().unwrap();
+    for (name, task) in [
+        ("removing snapshots...", CleanupTask::Forget),
+        ("finding used blobs...", CleanupTask::FindUsed),
+        ("getting packs from repository...", CleanupTask::List),
+        ("repacking...", CleanupTask::Repack),
+        ("removing old index files...", CleanupTask::Delete),
+        ("removing old data packs...", CleanupTask::Delete),
+        ("removing old tree packs...", CleanupTask::Delete),
+    ] {
+        assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
+        assert_eq!(CleanupTask::of(name), Some(task));
+    }
 }

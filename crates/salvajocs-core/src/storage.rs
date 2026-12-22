@@ -22,7 +22,7 @@ use rustic_core::{
 };
 
 use monitor::Watch;
-pub use monitor::{Activity, Monitor};
+pub use monitor::{Activity, CleanupStep, CleanupTask, Monitor};
 use rclone::Rclone;
 pub use rest_url::{
     REST_PASSWORD_KEY, join_rest_password, redact_rest_password, split_rest_password,
