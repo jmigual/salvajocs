@@ -24,6 +24,7 @@ use crate::state::{SharedStorage, State, chain};
 use crate::tabs::count;
 use crate::tabs::details::Details;
 use crate::tabs::mapping::Dialog;
+use crate::tabs::search::{self, matches, search_ui};
 use crate::tabs::sort::{self, Line};
 use crate::tabs::space::{Polled, Space};
 use crate::theme::{self, icons};
@@ -154,6 +155,8 @@ pub struct BackupTab {
     cancelled: bool,
     saving: SaveProblems,
     cleanup: Option<Cleaned>,
+    /// What the user typed to search the listed games.
+    search: String,
     /// A cleanup forgot snapshots since [`BackupTab::take_removed`] last ran.
     removed: bool,
     /// A backup saved snapshots since [`BackupTab::take_saved`] last ran.
@@ -690,6 +693,9 @@ impl BackupTab {
         let mut compare = None;
         if let Some(select) = select {
             for (index, game) in report.games.iter().enumerate() {
+                if !matches(&game.title, &self.search) {
+                    continue;
+                }
                 let settings = self.choices.game(&game.title);
                 let shown = settings.clone().unwrap_or_default();
                 let preview = self.previews.get(index);
@@ -726,113 +732,124 @@ impl BackupTab {
             );
             return;
         }
+        search_ui(ui, &mut self.search);
         let picked = sort::sort_ui(ui, "backup_sort", SortKey::ALL, sort);
+        let shown: Vec<usize> = (self.order.iter().copied())
+            .filter(|&index| matches(&report.games[index].title, &self.search))
+            .collect();
         let (choices, listed, prefixes) = (&self.choices, &mut self.listed, &self.prefixes);
-        let (previews, order, lines) = (&self.previews, &self.order, &mut self.lines);
+        let (previews, lines) = (&self.previews, &mut self.lines);
         let (figures, space, slugs) = (&self.stats, &self.space, &self.slugs);
         let anyway = &self.back_up_anyway;
         // A consent writes nothing, so it does not wait for a pending write.
         let consentable = self.choices.loaded() && self.running.is_none();
-        theme::group(ui, |ui| {
-            // A game's title and its summary read as one row.
-            ui.spacing_mut().item_spacing.y = 2.0;
-            ui.spacing_mut().interact_size.y = 24.0;
-            for (position, &index) in order.iter().enumerate() {
-                if position > 0 {
-                    theme::row_separator(ui);
-                }
-                let (game, listed) = (&report.games[index], &mut listed[index]);
-                let prefixes = &prefixes[index];
-                let (settings, error) = match choices.game(&game.title) {
-                    Ok(settings) => (settings, None),
-                    Err(error) => (Cow::Owned(GameSettings::default()), Some(error)),
-                };
-                let enabled = editable && error.is_none();
-                let preview = previews.get(index);
-                let header =
-                    (listed.header).get_or_insert_with(|| header_of(game, preview, &settings));
-                // A game that waits for a choice is ticked only by consent, so the list shows
-                // what Back up does.
-                let asks = header.asks();
-                let comparing = theme::row(
-                    ui,
-                    |ui| {
-                        let mut checked = if asks {
-                            anyway.contains(&slugs[index])
-                        } else {
-                            !settings.skip
-                        };
-                        let checkbox = Checkbox::new(&mut checked, &game.title);
-                        let box_enabled = if asks { consentable } else { enabled };
-                        if ui.add_enabled(box_enabled, checkbox).changed() {
-                            if asks {
-                                consents.push((index, checked));
+        if shown.is_empty() {
+            ui.weak(search::NO_MATCH);
+        } else {
+            theme::group(ui, |ui| {
+                // A game's title and its summary read as one row.
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.spacing_mut().interact_size.y = 24.0;
+                for (position, &index) in shown.iter().enumerate() {
+                    if position > 0 {
+                        theme::row_separator(ui);
+                    }
+                    let (game, listed) = (&report.games[index], &mut listed[index]);
+                    let prefixes = &prefixes[index];
+                    let (settings, error) = match choices.game(&game.title) {
+                        Ok(settings) => (settings, None),
+                        Err(error) => (Cow::Owned(GameSettings::default()), Some(error)),
+                    };
+                    let enabled = editable && error.is_none();
+                    let preview = previews.get(index);
+                    let header =
+                        (listed.header).get_or_insert_with(|| header_of(game, preview, &settings));
+                    // A game that waits for a choice is ticked only by consent, so the list shows
+                    // what Back up does.
+                    let asks = header.asks();
+                    let comparing = theme::row(
+                        ui,
+                        |ui| {
+                            let mut checked = if asks {
+                                anyway.contains(&slugs[index])
                             } else {
-                                changes.push((index, Change::Skip(!checked)));
-                            }
-                        }
-                    },
-                    |ui| preview_ui(ui, header, &game.title),
-                );
-                if comparing {
-                    compare = Some(index);
-                }
-                // Under the title, without the indent line: the row already groups them.
-                ui.scope(|ui| {
-                    ui.visuals_mut().indent_has_left_vline = false;
-                    ui.indent(&game.title, |ui| {
-                        // No line before the listing: "No backup" would be a guess.
-                        if let Some(figures) = figures {
-                            let line = lines[index].get_or_insert_with(|| {
-                                let stats = figures.get(&slugs[index]);
-                                let ids = stats.map(|stats| stats.snapshot_ids.as_slice());
-                                let space_used = space.as_ref().zip(ids);
-                                let space_used = space_used.and_then(|(space, ids)| space.get(ids));
-                                sort::backup_line(stats, space_used, sort.by)
-                            });
-                            line.ui(ui);
-                        }
-                        if let Some(error) = error {
-                            let color = ui.visuals().error_fg_color;
-                            theme::status(
-                                ui,
-                                icons::X_CIRCLE,
-                                color,
-                                format!("What to back up cannot be read, so all of it is: {error}"),
-                            );
-                        }
-                        for prefix in prefixes {
-                            ui.weak(prefix);
-                        }
-                        if let Some(entries) = to_choose(preview) {
-                            ui.horizontal(|ui| {
-                                ui.weak(format!(
-                                    "The newest backup has {} from the other build without a \
-                                     place here.",
-                                    count(unknown(entries), "folder")
-                                ));
-                                if ui.button("Choose folders…").clicked() {
-                                    choose = Some(index);
+                                !settings.skip
+                            };
+                            let checkbox = Checkbox::new(&mut checked, &game.title);
+                            let box_enabled = if asks { consentable } else { enabled };
+                            if ui.add_enabled(box_enabled, checkbox).changed() {
+                                if asks {
+                                    consents.push((index, checked));
+                                } else {
+                                    changes.push((index, Change::Skip(!checked)));
                                 }
-                            });
-                        }
-                        // Its tree is in its compare window, where its choice is made.
-                        if asks {
-                            return;
-                        }
-                        let tree = &mut listed.tree;
-                        let (change, action) =
-                            files_ui(ui, game, tree, preview, &settings, enabled, false);
-                        if let Some(change) = change {
-                            changes.push((index, change));
-                        }
-                        if let Some(action) = action {
-                            clicked = Some((index, action));
-                        }
+                            }
+                        },
+                        |ui| preview_ui(ui, header, &game.title),
+                    );
+                    if comparing {
+                        compare = Some(index);
+                    }
+                    // Under the title, without the indent line: the row already groups them.
+                    ui.scope(|ui| {
+                        ui.visuals_mut().indent_has_left_vline = false;
+                        ui.indent(&game.title, |ui| {
+                            // No line before the listing: "No backup" would be a guess.
+                            if let Some(figures) = figures {
+                                let line = lines[index].get_or_insert_with(|| {
+                                    let stats = figures.get(&slugs[index]);
+                                    let ids = stats.map(|stats| stats.snapshot_ids.as_slice());
+                                    let space_used = space.as_ref().zip(ids);
+                                    let space_used =
+                                        space_used.and_then(|(space, ids)| space.get(ids));
+                                    sort::backup_line(stats, space_used, sort.by)
+                                });
+                                line.ui(ui);
+                            }
+                            if let Some(error) = error {
+                                let color = ui.visuals().error_fg_color;
+                                theme::status(
+                                    ui,
+                                    icons::X_CIRCLE,
+                                    color,
+                                    format!(
+                                        "What to back up cannot be read, so all of it is: {error}"
+                                    ),
+                                );
+                            }
+                            for prefix in prefixes {
+                                ui.weak(prefix);
+                            }
+                            if let Some(entries) = to_choose(preview) {
+                                ui.horizontal(|ui| {
+                                    ui.weak(format!(
+                                        "The newest backup has {} from the other build without a \
+                                     place here.",
+                                        count(unknown(entries), "folder")
+                                    ));
+                                    if ui.button("Choose folders…").clicked() {
+                                        choose = Some(index);
+                                    }
+                                });
+                            }
+                            // Its tree is in its compare window, where its choice is made.
+                            if asks {
+                                return;
+                            }
+                            let tree = &mut listed.tree;
+                            let (change, action) =
+                                files_ui(ui, game, tree, preview, &settings, enabled, false);
+                            if let Some(change) = change {
+                                changes.push((index, change));
+                            }
+                            if let Some(action) = action {
+                                clicked = Some((index, action));
+                            }
+                        });
                     });
-                });
-            }
-        });
+                }
+            });
+        }
         if let (Some(picked), Some(config)) = (picked, &mut state.config) {
             config.backup_sort = picked;
             state.save_config(ui.ctx());

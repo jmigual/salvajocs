@@ -1442,6 +1442,35 @@ fn select_all_and_deselect_all_change_every_game() {
 }
 
 #[test]
+fn a_search_shows_only_the_matching_games_and_select_all_changes_only_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut harness = theme::harness(
+        |ui, (tab, state)| tab.ui(ui, state, false),
+        (listing(&["Alpha", "Beta"]), state(dir.path())),
+    );
+    settle(&mut harness);
+    harness.get_by_label("Search").focus();
+    harness.step();
+    harness.get_by_label("Search").type_text("bet");
+    settle(&mut harness);
+    assert!(harness.query_by_label("Alpha").is_none());
+    assert!(harness.query_by_label("Beta").is_some());
+
+    harness.get_by_label("Deselect all").click();
+    settle(&mut harness);
+    let skipped = |title| harness.state().0.choices.game(title).unwrap().skip;
+    assert_eq!(["Alpha", "Beta"].map(skipped), [false, true]);
+
+    harness.state_mut().0.search = "gamma".into();
+    settle(&mut harness);
+    assert!(
+        harness
+            .query_by_label("No game matches the search.")
+            .is_some()
+    );
+}
+
+#[test]
 fn choices_wait_for_the_repository_to_open() {
     let dir = tempfile::tempdir().unwrap();
     let mut state = state(dir.path());

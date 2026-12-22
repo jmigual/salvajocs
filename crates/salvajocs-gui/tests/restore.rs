@@ -3531,6 +3531,27 @@ fn run_until_space_listed(harness: &mut Harness<'static, App>, count: usize) {
 const TITLES: [&str; 3] = ["Alpha", "Beta", "Gamma"];
 
 #[test]
+fn a_search_shows_only_the_matching_games_and_select_all_ticks_only_them() {
+    let tmp = tempfile::tempdir().unwrap();
+    let games = TITLES.map(|title| scan_of(&tmp, title, 1));
+    let (mut harness, _env) = open_tab(&tmp, Vec::new(), &games);
+    run_settled(&mut harness);
+
+    replace_text(&mut harness, "Search", "ALP");
+    assert!(shows(&harness, "Include Alpha"));
+    assert!(!shows(&harness, "Include Beta"));
+    click(&mut harness, "Select all");
+    assert!(shows(&harness, "Restore 1 game"));
+
+    replace_text(&mut harness, "Search", "beta");
+    click(&mut harness, "Deselect all");
+    assert!(shows(&harness, "Restore 1 game"), "Alpha stays ticked");
+
+    replace_text(&mut harness, "Search", "nothing");
+    assert!(shows(&harness, "No game matches the search."));
+}
+
+#[test]
 fn restore_list_sorts_by_last_backup_newest_first() {
     let tmp = tempfile::tempdir().unwrap();
     // Backed up in this order, so Alpha is the newest.

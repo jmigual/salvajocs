@@ -630,6 +630,7 @@ fn a_new_repository_clears_the_list_and_the_plan() {
             None,
         )],
         selected: Some("mix".into()),
+        search: "mi".into(),
         ..with_dialog(storage)
     });
     harness.step();
@@ -644,6 +645,7 @@ fn a_new_repository_clears_the_list_and_the_plan() {
     assert!(tab.games.is_empty());
     assert!(tab.selected.is_none());
     assert!(tab.mapping.is_none());
+    assert_eq!(tab.search, "");
 }
 
 #[test]
@@ -1170,10 +1172,12 @@ fn open_game_keeps_the_plan_of_the_game_already_selected() {
     tab.open_game(&ctx, &state, "mix".into(), false);
     // Choosing again would drop the plan and the edited targets with it.
     let generation = tab.generation;
+    tab.search = "other".into();
 
     tab.open_game(&ctx, &state, "mix".into(), false);
 
     assert_eq!(tab.generation, generation);
+    assert_eq!(tab.search, "", "it would hide the game's row");
 }
 
 #[test]

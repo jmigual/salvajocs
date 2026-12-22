@@ -6,6 +6,11 @@ All notable changes to salvajocs. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The Backup and Restore tabs have a **Search** field that shows only the games whose title
+  matches.
+
 ## [0.12.1] - 2026-12-17
 
 ### Changed

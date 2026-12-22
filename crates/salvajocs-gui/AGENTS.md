@@ -17,7 +17,7 @@ in `../../docs/adrs/`.
 | `tabs/custom_games/` | Edit custom games, accept those of other PCs | 0016, 0028, 0030 |
 | `tabs/settings/` | Repository, old backups, roots, about | 0009, 0015, 0017 |
 | `tabs/mapping.rs` | The folder dialog for the other OS's build | 0011, 0021 |
-| `tabs/tree.rs`, `details.rs`, `sort.rs`, `space.rs` | Shared by the tabs | 0024, 0025, 0027, 0031 |
+| `tabs/tree.rs`, `details.rs`, `search.rs`, `sort.rs`, `space.rs` | Shared by the tabs | 0024, 0025, 0027, 0031 |
 
 Long work runs in a `Job`, never on the UI thread.
 

@@ -18,6 +18,9 @@ walks through those steps and explains how to undo a restore. Back to the
    of its own and without **Changes**, and the figure the list is sorted by comes first on each
    line. **Load backups** waits while a backup runs. Once a **Back up** has saved new backups, a
    loaded list is read again by itself and keeps the game and snapshot you chose.
+   Type in **Search** to show only the games whose title has every word you type. **Select all**
+   and **Deselect all** then change only the games shown; a ticked game the search hides stays
+   ticked, and **Restore N games** counts it.
    A down arrow in a game's row means the newest backup is not the one this PC last synced:
    hover it to read `The newest backup is not the one this PC last synced: from <host>, <date>`,
    with `this PC` in place of the host when this PC made the newest backup.

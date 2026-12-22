@@ -36,6 +36,7 @@ use crate::state::{SharedStorage, State, lock_storage};
 use crate::tabs::backup::choices::Saved;
 use crate::tabs::count;
 use crate::tabs::mapping::{Dialog, DialogAction};
+use crate::tabs::search::matches;
 use crate::tabs::tree::{Badge, Clicked, Mode};
 use crate::theme::{self, icons};
 use crate::widgets::named_button;
@@ -217,16 +218,26 @@ impl RestoreTab {
         (self.games.iter()).filter(|game| self.checked.contains(&game.slug))
     }
 
-    /// Ticks every game that can be ticked, or none.
+    /// Ticks every game shown that can be ticked, or unticks every game shown.
     pub(super) fn select_all_ui(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let quiet = |text| egui::Button::new(text).frame_when_inactive(false);
             if ui.add(quiet("Select all")).clicked() {
-                let defaults = self.games.iter().filter(|game| game.default.is_some());
+                let shown = self
+                    .games
+                    .iter()
+                    .filter(|game| matches(&game.title, &self.search));
+                let defaults = shown.filter(|game| game.default.is_some());
                 self.checked.extend(defaults.map(|game| game.slug.clone()));
             }
             if ui.add(quiet("Deselect all")).clicked() {
-                self.checked.clear();
+                let shown = self
+                    .games
+                    .iter()
+                    .filter(|game| matches(&game.title, &self.search));
+                shown.for_each(|game| {
+                    self.checked.remove(&game.slug);
+                });
             }
         });
     }

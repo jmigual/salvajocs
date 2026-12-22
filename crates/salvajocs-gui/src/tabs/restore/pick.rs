@@ -23,6 +23,7 @@ use super::plan::prefix_name;
 use super::{RestoreTab, batch};
 use crate::job::Job;
 use crate::state::{State, lock_storage};
+use crate::tabs::search::{self, matches, search_ui};
 use crate::tabs::space::Space;
 use crate::tabs::{format_date, format_time, host_name, sort};
 use crate::theme::{self, icons};
@@ -356,9 +357,10 @@ impl RestoreTab {
         self.start_listing(ctx, state);
     }
 
-    /// The sidebar: the listing button, the Sort by row and the games of the repository in the
-    /// config's order, each with a line of its backup figures. Only `idle` enables the controls:
-    /// the list scrolls either way, which a disabled `Ui` would not allow.
+    /// The sidebar: the listing button, the search field, the Sort by row and the games of the
+    /// repository that match, in the config's order, each with a line of its backup figures. Only
+    /// `idle` enables the controls: the list scrolls either way, which a disabled `Ui` would not
+    /// allow.
     pub(super) fn games_ui(&mut self, ui: &mut Ui, state: &mut State, idle: bool) {
         let sort = ui
             .add_enabled_ui(idle, |ui| self.sidebar_header_ui(ui, state))
@@ -383,7 +385,8 @@ impl RestoreTab {
         ui.add_enabled_ui(idle, |ui| self.batch_button_ui(ui, state));
     }
 
-    /// The listing button and, once there are games, the select-all row and the sort control.
+    /// The listing button and, once there are games, the search field, the select-all row and
+    /// the sort control.
     /// Returns the sort to list by, or `None` while there are no games.
     fn sidebar_header_ui(&mut self, ui: &mut Ui, state: &mut State) -> Option<ListSort> {
         let load = egui::Button::new("Load backups").min_size(Vec2::new(ui.available_width(), 0.0));
@@ -400,6 +403,7 @@ impl RestoreTab {
         if self.games.is_empty() {
             return None;
         }
+        search_ui(ui, &mut self.search);
         self.select_all_ui(ui);
         let sort = (state.config.as_ref()).map_or(ListSort::default(), |c| c.restore_sort);
         // Changes is a Backup tab key; a hand-edited config that names it sorts by name here.
@@ -418,12 +422,19 @@ impl RestoreTab {
         Some(sort)
     }
 
-    /// The boxed list of games; returns the one whose row was clicked.
+    /// The boxed list of the games the search matches; returns the one whose row was clicked.
     fn games_list_ui(&mut self, ui: &mut Ui, sort: ListSort) -> Option<GameBackups> {
         let mut chosen = None;
+        let shown: Vec<usize> = (self.order.iter().copied())
+            .filter(|&index| matches(&self.games[index].title, &self.search))
+            .collect();
+        if shown.is_empty() {
+            ui.weak(search::NO_MATCH);
+            return None;
+        }
         let (figures, space, lines) = (&self.figures, &self.space, &mut self.lines);
         theme::group(ui, |ui| {
-            for &index in &self.order {
+            for index in shown {
                 let game = &self.games[index];
                 let selected = self.selected.as_ref() == Some(&game.slug);
                 let line = lines[index].get_or_insert_with(|| {
@@ -577,7 +588,12 @@ impl RestoreTab {
         manifest_loading: bool,
     ) {
         let idle = !self.busy() && !manifest_loading && !self.batch.open();
-        if !idle || self.selected.as_ref() == Some(&slug) {
+        if !idle {
+            return;
+        }
+        // A search would hide the game's row.
+        self.search.clear();
+        if self.selected.as_ref() == Some(&slug) {
             return;
         }
         if self.repository.is_none() {

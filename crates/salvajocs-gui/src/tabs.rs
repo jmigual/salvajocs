@@ -72,6 +72,7 @@ pub mod custom_games;
 mod details;
 mod mapping;
 pub mod restore;
+mod search;
 pub mod settings;
 mod sort;
 mod space;

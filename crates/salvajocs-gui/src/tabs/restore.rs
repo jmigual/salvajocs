@@ -87,6 +87,8 @@ pub struct RestoreTab {
     /// The slug of the game chosen before a restore or delete, which the listing it started
     /// chooses again if it still lists it.
     reselect: Option<String>,
+    /// What the user typed to search the sidebar's games.
+    search: String,
     /// The slugs of the games ticked for a batch restore.
     checked: BTreeSet<String>,
     /// The chosen snapshot's index in the game's `snapshots`. It starts as the game's default, so
@@ -276,6 +278,7 @@ impl RestoreTab {
             .is_some_and(|listed| !current.is_some_and(|current| Arc::ptr_eq(listed, current)))
         {
             self.drop_listing();
+            self.search.clear();
             self.last_read = None;
             self.detecting = None;
             self.pick = None;

@@ -63,6 +63,9 @@ A game with unreadable paths shows how many, because its backup may be incomplet
 Each game found has a checkbox and a line such as `3 files, 1.2 MiB, plus registry keys`. A
 game's checkbox says whether it is backed up at all. New games start selected. **Select all** and
 **Deselect all** change every game at once.
+Type in **Search** to show only the games whose title has every word you type. **Select all** and
+**Deselect all** then change only the games shown. **Back up N games** still backs up every ticked
+game, also those the search hides.
 A game found in a Wine or Proton prefix shows it as `Wine prefix: <folder>`, one line per prefix
 its files or registry keys came from.
 
